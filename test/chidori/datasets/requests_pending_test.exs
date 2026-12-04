@@ -123,6 +123,15 @@ defmodule Chidori.Datasets.RequestsPendingTest do
       assert Requests.revive_point(item, [shop("和", 35.68, 139.75, true)]) == item
     end
 
+    test "地図に出す名前で報告された消えた店も、その店の座標へ動かす" do
+      # ご当地グルメは見出しが代表店の名前で、地図には料理名（extra.display_name）を出す
+      item = %{text: "- [追加] (35.62,139.75): 丸の内の更科そば がある", lat: 35.62, lon: 139.75}
+      gone = shop("見本庵", 35.68, 139.75, true)
+      gone = put_in(gone, ["extra", "display_name"], "丸の内の更科そば")
+
+      assert %{lat: 35.68, lon: 139.75} = Requests.revive_point(item, [gone])
+    end
+
     test "名前の出てこない消えた店では動かさない" do
       item = %{text: "- [追加] (35.62,139.75): そば屋", lat: 35.62, lon: 139.75}
 

@@ -206,6 +206,44 @@ defmodule Chidori.Datasets.RequestsHoldTest do
       assert body["title"] == "福々酒場 駅前店"
     end
 
+    test "地図に出す名前が見出しと違う店も、地図の名前で探して固定させる" do
+      # ご当地グルメは見出しが代表店の名前で、travel-log の地図には料理名を出す
+      # （extra.display_name）。報告は地図の名前で来るので、見出しだけでは引き当たらない
+      parent = self()
+
+      HttpStub.stub(fn
+        %{method: :get} ->
+          HttpStub.ok(
+            Jason.encode!(%{
+              "results" => [
+                %{
+                  "title" => "見本庵",
+                  "tags" => ["ご当地グルメ"],
+                  "extra" => %{
+                    "lat" => 35.6812,
+                    "lon" => 139.7665,
+                    "display_name" => "丸の内の更科そば"
+                  }
+                }
+              ]
+            })
+          )
+
+        %{method: :post, url: url, body: body} ->
+          send(parent, {:posted, url, Jason.decode!(body)})
+          HttpStub.ok("{}")
+      end)
+
+      confirms = [%{name: "丸の内の更科そば", lat: 35.6812, lon: 139.7665}]
+
+      assert {:ok, %{held: ["丸の内の更科そば"], missed: []}} =
+               Requests.hold(%{collection: "chidori_gourmet"}, confirms)
+
+      # 固定するのは見出し（Chiezo の鍵）
+      assert_received {:posted, "http://chiezo.test/v1/collect/chidori_gourmet/locks", body}
+      assert body["title"] == "見本庵"
+    end
+
     test "AI を使わずにいま反映するのは、名簿を引く回（機械収集）" do
       dataset = %{collection: "chidori_dining_1", module: Chidori.Datasets.Dining}
 

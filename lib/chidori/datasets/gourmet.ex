@@ -1463,8 +1463,7 @@ defmodule Chidori.Datasets.Gourmet do
 
     with true <- String.length(said) >= 2,
          {:ok, docs} <- Chiezo.nearby(base, @collection, lat, lon, @request_meters),
-         %{} = doc <-
-           Enum.find(docs, &(Chidori.Datasets.Requests.same_name(&1["title"] || "") == said)) do
+         %{} = doc <- Enum.find(docs, &Chidori.Datasets.Requests.named?(&1, said)) do
       doc
       |> Map.get("tags", [])
       |> Enum.find_value(fn tag ->

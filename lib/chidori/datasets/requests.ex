@@ -221,9 +221,26 @@ defmodule Chidori.Datasets.Requests do
 
     docs
     |> Enum.reject(&(Chiezo.removed_tag() in (&1["tags"] || [])))
-    |> Enum.filter(&(same_name(&1["title"]) == want))
+    |> Enum.filter(&named?(&1, want))
     |> Enum.min_by(&distance(&1, lat, lon), fn -> nil end)
   end
+
+  # 地図に出す名前を見出しと別に持つ対象（ご当地グルメ）の、その名前の鍵
+  @display_key "display_name"
+
+  @doc """
+  文書を指せる名前（見出しと、地図に出す名前）。travel-log からの報告は地図に出ている
+  名前で来るので、見出しだけで比べると、地図の名前が見出しと違う対象（ご当地グルメは
+  見出しが代表店の名前で、地図には「築地の更科そば」のような料理名を出す）で
+  どの報告も店に引き当たらない。
+  """
+  def shown_names(doc) do
+    shown = get_in(doc, ["extra", @display_key])
+    Enum.filter([doc["title"], shown], &(is_binary(&1) and &1 != ""))
+  end
+
+  @doc "文書が、均した名前（`same_name/1`）`want` で指せるか（見出しか地図に出す名前のどちらか）。"
+  def named?(doc, want), do: Enum.any?(shown_names(doc), &(same_name(&1) == want))
 
   @doc false
   # 店の名前を、比べられる形に均す（見分けの札・空白・記号・全角半角・大小を落とす）。
@@ -394,8 +411,10 @@ defmodule Chidori.Datasets.Requests do
     {gone, alive} =
       docs
       |> Enum.filter(fn doc ->
-        name = same_name(doc["title"] || "")
-        String.length(name) >= 3 and String.contains?(said, name)
+        Enum.any?(shown_names(doc), fn shown ->
+          name = same_name(shown)
+          String.length(name) >= 3 and String.contains?(said, name)
+        end)
       end)
       |> Enum.split_with(&(Chiezo.removed_tag() in (&1["tags"] || [])))
 
