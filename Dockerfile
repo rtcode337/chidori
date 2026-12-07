@@ -24,7 +24,7 @@ RUN mix compile \
   && mix assets.deploy \
   && mix release
 
-FROM debian:trixie-20261104-slim@sha256:a72b4433de1cf7d6bae0c4cee74d0547f58601a643b3375f070c51600d63b6b2 AS app
+FROM debian:trixie-20261123-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS app
 
 # libsctp1 は使わないが、無いと OTP 29 の VM が起動のたびに読み込み失敗の警告を出す
 RUN apt-get update \
