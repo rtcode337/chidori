@@ -196,34 +196,52 @@ defmodule ChidoriWeb.RelationsLiveTest do
     assert click.() =~ ~s(id="edge-name")
   end
 
-  test "アプリでは、図の縦の間隔を画面の縦横比まで広げる（足りていればそのまま）" do
-    graph =
-      Chidori.Relations.Graph.from_docs(
-        for(n <- 1..12, do: %{"title" => "作品#{n}", "tags" => ["映画", "年代:#{1950 + n}", "国:日本"]}),
-        Chidori.Relations.Films.graph_spec()
-      )
+  test "アプリでは、図の縦か横の間隔を広げて、画面の縦横比に合わせる" do
+    films =
+      for n <- 1..12 do
+        country = if rem(n, 3) == 0, do: "アメリカ", else: "日本"
+        %{"title" => "作品#{n}", "tags" => ["映画", "年代:#{1950 + n}", "国:#{country}"]}
+      end
 
+    graph = Chidori.Relations.Graph.from_docs(films, Chidori.Relations.Films.graph_spec())
     plain = %{style_filter: nil, changed_only: false, review_filter: nil}
-    tall = RelationsLive.shown(graph, Map.put(plain, :room_ratio, 2.0))
-    assert tall.height == graph.width * 2.0
-
-    # 札が図の上から下まで広がる（並びの順は変わらない）
-    spread = fn shown -> shown.nodes |> Enum.map(& &1.y) |> Enum.min_max() end
-    {top, bottom} = spread.(graph)
-    {tall_top, tall_bottom} = spread.(tall)
-    assert tall_bottom - tall_top > bottom - top
-    assert tall_top > 0 and tall_bottom < tall.height
-
-    assert Enum.sort_by(graph.nodes, & &1.y) |> Enum.map(& &1.name) ==
-             Enum.sort_by(tall.nodes, & &1.y) |> Enum.map(& &1.name)
-
-    for {before, now} <- Enum.zip(graph.nodes, tall.nodes) do
-      # 変わるのは縦の位置だけ（札の大きさも横の位置も同じ）
-      assert Map.delete(now, :y) == Map.delete(before, :y)
-    end
-
-    assert RelationsLive.shown(graph, Map.put(plain, :room_ratio, 0.1)) == graph
     assert RelationsLive.shown(graph, plain) == graph
+
+    spread = fn shown, key -> shown.nodes |> Enum.map(& &1[key]) |> Enum.min_max() end
+    span = fn shown, key -> shown |> spread.(key) |> then(fn {from, to} -> to - from end) end
+    order = fn shown, key -> shown.nodes |> Enum.sort_by(& &1[key]) |> Enum.map(& &1.name) end
+
+    tall = RelationsLive.shown(graph, Map.put(plain, :room_ratio, 2.0))
+    wide = RelationsLive.shown(graph, Map.put(plain, :room_ratio, 0.25))
+
+    # 縦長の画面では縦に、横長の画面では横に広がる
+    assert tall.width == graph.width
+    assert span.(tall, :y) > span.(graph, :y)
+    assert wide.width > graph.width
+    assert span.(wide, :x) > span.(graph, :x)
+
+    for {shown, ratio} <- [{tall, 2.0}, {wide, 0.25}] do
+      assert_in_delta shown.height / shown.width, ratio, 0.001
+
+      # 札は図の内側に収まり、並びの順も札の大きさも変わらない
+      {left, right} = spread.(shown, :x)
+      {top, bottom} = spread.(shown, :y)
+      assert left > 0 and right < shown.width and top > 0 and bottom < shown.height
+      for key <- [:x, :y], do: assert(order.(shown, key) == order.(graph, key))
+
+      for {before, now} <- Enum.zip(graph.nodes, shown.nodes) do
+        assert Map.drop(now, [:x, :y]) == Map.drop(before, [:x, :y])
+      end
+
+      # 国の帯は札と一緒に広がり、右端まで届く
+      last = Enum.max_by(shown.bands, & &1.x)
+      assert_in_delta last.x + last.width, shown.width, 1.0
+
+      for node <- shown.nodes do
+        band = Enum.find(shown.bands, &(&1.band == node.band))
+        assert node.x > band.x and node.x < band.x + band.width
+      end
+    end
   end
 
   test "映画の図だけのアプリは、図と道具だけを出し、絞り込みは枠で開く", %{conn: conn} do

@@ -48,7 +48,8 @@ defmodule ChidoriWeb.RelationsLive do
   # 知名度の下限の選択肢（閲覧数。0 はすべて。`fame_floor`）
   @fame_floors [0, 3_000, 10_000, 30_000]
 
-  # アプリの図を縦に広げる上限（高さ ÷ 幅）
+  # アプリの図を広げる限り（高さ ÷ 幅）。とても細長い窓では間延びするので、ここで止める
+  @min_room_ratio 0.2
   @max_room_ratio 3.0
 
   # 札どうしのあいだに空ける幅（図の座標）。0 にすると線がぴったり接して、
@@ -67,7 +68,7 @@ defmodule ChidoriWeb.RelationsLive do
        # アプリの「絞り込み」の枠を開いているか（図の画面では図の下にいつも出ている）
        filters_open: false,
        # アプリで図を出せる場所の縦横比（高さ ÷ 幅。画面が知らせる）。全体を出したときに画面の高さを
-       # 使い切るように、図の縦の間隔をこれに合わせて広げる（`shown/2`）
+       # 使い切るように、図の縦か横の間隔をこれに合わせて広げる（`shown/2`）
        room_ratio: nil,
        detail: nil,
        artwork: nil,
@@ -632,10 +633,15 @@ defmodule ChidoriWeb.RelationsLive do
 
   def handle_event("viewport", _params, socket), do: {:noreply, socket}
 
-  # アプリの図を出せる場所の縦横比（`relation_map.js`）。極端な値（とても細長い窓）は間延びするので止める
+  # アプリの図を出せる場所の縦横比（`relation_map.js`）
   def handle_event("room", %{"ratio" => ratio}, %{assigns: %{app: true}} = socket)
       when is_number(ratio) and ratio > 0,
-      do: {:noreply, assign(socket, room_ratio: min(ratio, @max_room_ratio), viewport: nil)}
+      do:
+        {:noreply,
+         assign(socket,
+           room_ratio: ratio |> max(@min_room_ratio) |> min(@max_room_ratio),
+           viewport: nil
+         )}
 
   def handle_event("room", _params, socket), do: {:noreply, socket}
 
@@ -1188,7 +1194,7 @@ defmodule ChidoriWeb.RelationsLive do
 
     case assigns[:room_ratio] do
       nil -> shown
-      ratio -> Graph.stretch(shown, shown.width * ratio)
+      ratio -> Graph.stretch(shown, ratio)
     end
   end
 

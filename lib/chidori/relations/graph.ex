@@ -49,7 +49,7 @@ defmodule Chidori.Relations.Graph do
   # ちょうどよい値だと足りなくなる（700px 幅なら 100 でようやく 58px）
   @canvas_margin 100
 
-  # 縦に広げた図（`stretch/2`）の上下の余白
+  # 画面に合わせて広げた図（`stretch/2`）の上下の余白
   @stretched_margin 10
 
   # 1 人ぶんの升目の下限と上限。**下限**はこれ以上詰めると丸が団子になる境目で、
@@ -341,29 +341,47 @@ defmodule Chidori.Relations.Graph do
   end
 
   @doc """
-  図の高さが `height` に満たなければ、**縦の間隔だけを広げて**その高さにします（映画の図だけのアプリ。
-  縦長の画面で全体を出すと、幅に合わせた倍率では下が大きく余る）。札の大きさは変えません。
-  足りていればそのまま返します。上下の余白（`@canvas_margin`。重なる道具のぶん）は詰めます ——
-  アプリでは道具と帯の名前のぶんを画面の側が空けるので、二重に空いてしまいます。
+  図の縦横比を `ratio`（高さ ÷ 幅）に合わせて、**縦か横の間隔だけを広げます**（映画の図だけのアプリ。
+  全体を出したときに画面を使い切る）。縦長の画面では縦に、横長の画面では横に広げます。札の大きさは
+  変えません。上下の余白（`@canvas_margin`。重なる道具のぶん）は詰めます —— アプリでは道具と帯の名前の
+  ぶんを画面の側が空けるので、二重に空いてしまいます。左の年代の札のぶん（`@gutter`）は広げません。
   """
-  def stretch(%{height: now} = relation, height)
-      when is_number(now) and now > 0 and is_number(height) and height > now do
-    ratio = (height - 2 * @stretched_margin) / (now - 2 * @canvas_margin)
-    longer = fn value -> Float.round(value * ratio, 1) end
-    moved = fn y -> Float.round(@stretched_margin + (y - @canvas_margin) * ratio, 1) end
+  def stretch(%{width: width, height: height} = relation, ratio)
+      when is_number(ratio) and ratio > 0 and height > 2 * @canvas_margin do
+    trimmed = height - 2 * (@canvas_margin - @stretched_margin)
+    tall = max(trimmed, width * ratio)
+    wide = max(width, tall / ratio)
+    down = (tall - 2 * @stretched_margin) / (height - 2 * @canvas_margin)
+    across = (wide - @gutter) / (width - @gutter)
+
+    y = fn value -> Float.round(@stretched_margin + (value - @canvas_margin) * down, 1) end
+    x = fn value -> Float.round(@gutter + (value - @gutter) * across, 1) end
+    longer = fn value -> Float.round(value * down, 1) end
+    wider = fn value -> Float.round(value * across, 1) end
 
     Map.merge(relation, %{
-      height: Float.round(height * 1.0, 1),
-      nodes: Enum.map(relation.nodes, &%{&1 | y: moved.(&1.y)}),
-      ticks: Enum.map(relation[:ticks] || [], &%{&1 | y: moved.(&1.y)}),
+      width: Float.round(wide * 1.0, 1),
+      height: Float.round(tall * 1.0, 1),
+      nodes: Enum.map(relation.nodes, &%{&1 | x: x.(&1.x), y: y.(&1.y)}),
+      ticks: Enum.map(relation[:ticks] || [], &%{&1 | y: y.(&1.y)}),
+      bands:
+        Enum.map(relation[:bands] || [], fn band ->
+          %{band | x: x.(band.x), width: wider.(band.width)}
+        end),
       clusters:
         Enum.map(relation[:clusters] || [], fn cluster ->
-          %{cluster | y: moved.(cluster.y), height: longer.(cluster.height)}
+          %{
+            cluster
+            | x: x.(cluster.x),
+              y: y.(cluster.y),
+              width: wider.(cluster.width),
+              height: longer.(cluster.height)
+          }
         end)
     })
   end
 
-  def stretch(relation, _height), do: relation
+  def stretch(relation, _ratio), do: relation
 
   # 共通項の線を、残った作品だけでつなぎ直す（`rule_edges` と同じ形の線を作る）
   defp rebridged(edges, nodes, ids) do

@@ -40,7 +40,7 @@ const MAX_SCALE = 40
 const touchLike = () =>
   window.matchMedia && window.matchMedia("(pointer: coarse)").matches
 
-const hook = panZoom({
+export default panZoom({
   // 全体表示より小さくしても読めるものが増えないので、**下は全体表示の倍率**。
   // 画家の図は縦に長く、1 倍（幅いっぱい）を下限にしていた頃は、開いたときに
   // 下のほうが器からはみ出して全体が見えなかった
@@ -65,15 +65,9 @@ const hook = panZoom({
     return this.isApp() || !!document.fullscreenElement || !!this.faux
   },
 
-  // アプリの最初の置き方。画面いっぱいに置き、それで全体が収まるなら「全体」と同じ位置にする
-  // （fill は右の道具のぶん左へ寄せるので、全体が収まる図では左端が切れた）
-  settle() {
-    this.fill()
-    if (this.scale <= this.fitted * 1.01) { this.fit() }
-  },
-
-  // 図を出せる場所の縦横比（道具の段と帯の名前を除いた高さ ÷ 幅）を知らせる。サーバーが図の縦の間隔を
-  // これに合わせて広げ、全体を出したときに画面の高さを使い切る（縦長の画面では下が大きく余っていた）
+  // 図を出せる場所の縦横比（道具の段と帯の名前を除いた高さ ÷ 幅）を知らせる。サーバーが図の縦か横の
+  // 間隔をこれに合わせて広げ、全体を出したときに画面を使い切る（縦長の画面では下が、横長の画面では
+  // 左右が大きく余っていた）。返ってきた図は大きさが変わるので、共通の仕組みが全体に合わせ直す
   tellRoom() {
     const box = this.frameBox()
     const {top, bottom} = this.margins(box)
@@ -88,16 +82,18 @@ const hook = panZoom({
 
   started() {
     if (this.isApp()) {
-      this.settle()
       this.tellRoom()
-      // 端末の向きや窓の大きさが変わったら、画面いっぱいに置き直す。**幅が変わったときだけ** ——
+      // 端末の向きや窓の大きさが変わったら、全体を出し直す。**指で触る画面では幅が変わったときだけ** ——
       // 探す欄のキーボードの出し入れでは高さだけが変わり、そのたびに見ていた所を離れてしまう
-      let width = this.el.clientWidth
+      let {clientWidth: width, clientHeight: height} = this.el
       this.resized = new ResizeObserver(() => {
-        const changed = this.el.clientWidth !== width
+        const changed =
+          this.el.clientWidth !== width || (!touchLike() && this.el.clientHeight !== height)
         width = this.el.clientWidth
-        changed ? this.settle() : this.apply()
-        if (changed) { this.tellRoom() }
+        height = this.el.clientHeight
+        if (!changed) { this.apply(); return }
+        this.fit()
+        this.tellRoom()
       })
       this.resized.observe(this.el)
     }
@@ -225,15 +221,3 @@ const hook = panZoom({
     }, REPORT_DELAY)
   },
 })
-
-// アプリでは、図が届いたとき・絞り込みで図の大きさが変わったときも画面いっぱいに置く
-// （共通の仕組みは全体が収まる大きさに戻すので、縦長の画面では小さく描かれて余白が残る）
-const {updated} = hook
-hook.updated = function() {
-  const size = () => (this.base || []).slice(2).join(" ")
-  const before = size()
-  updated.call(this)
-  if (this.isApp() && size() !== before) { this.settle() }
-}
-
-export default hook
