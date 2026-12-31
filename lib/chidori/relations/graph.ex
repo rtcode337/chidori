@@ -49,6 +49,9 @@ defmodule Chidori.Relations.Graph do
   # ちょうどよい値だと足りなくなる（700px 幅なら 100 でようやく 58px）
   @canvas_margin 100
 
+  # 縦に広げた図（`stretch/2`）の上下の余白
+  @stretched_margin 10
+
   # 1 人ぶんの升目の下限と上限。**下限**はこれ以上詰めると丸が団子になる境目で、
   # **上限**は人数が少ない図が間延びしないための蓋
   @min_cell 12
@@ -336,6 +339,31 @@ defmodule Chidori.Relations.Graph do
         refocus(relation, kept, rebridged(relation.edges || [], relation.nodes, ids), opts)
     end
   end
+
+  @doc """
+  図の高さが `height` に満たなければ、**縦の間隔だけを広げて**その高さにします（映画の図だけのアプリ。
+  縦長の画面で全体を出すと、幅に合わせた倍率では下が大きく余る）。札の大きさは変えません。
+  足りていればそのまま返します。上下の余白（`@canvas_margin`。重なる道具のぶん）は詰めます ——
+  アプリでは道具と帯の名前のぶんを画面の側が空けるので、二重に空いてしまいます。
+  """
+  def stretch(%{height: now} = relation, height)
+      when is_number(now) and now > 0 and is_number(height) and height > now do
+    ratio = (height - 2 * @stretched_margin) / (now - 2 * @canvas_margin)
+    longer = fn value -> Float.round(value * ratio, 1) end
+    moved = fn y -> Float.round(@stretched_margin + (y - @canvas_margin) * ratio, 1) end
+
+    Map.merge(relation, %{
+      height: Float.round(height * 1.0, 1),
+      nodes: Enum.map(relation.nodes, &%{&1 | y: moved.(&1.y)}),
+      ticks: Enum.map(relation[:ticks] || [], &%{&1 | y: moved.(&1.y)}),
+      clusters:
+        Enum.map(relation[:clusters] || [], fn cluster ->
+          %{cluster | y: moved.(cluster.y), height: longer.(cluster.height)}
+        end)
+    })
+  end
+
+  def stretch(relation, _height), do: relation
 
   # 共通項の線を、残った作品だけでつなぎ直す（`rule_edges` と同じ形の線を作る）
   defp rebridged(edges, nodes, ids) do

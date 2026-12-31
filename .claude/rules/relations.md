@@ -10,6 +10,7 @@ paths:
   - "lib/chidori_web/components/fullscreen_button.ex"
   - "assets/js/relation_map.js"
   - "assets/js/pan_zoom.js"
+  - "priv/static/films.webmanifest"
   - "test/chidori/relations/**"
   - "test/chidori/relations_test.exs"
   - "test/chidori/artwork_test.exs"
@@ -22,6 +23,8 @@ paths:
 - 関連図はどれも頭のメニューの「趣味」に並べる（`Relations.hobby?/1`・`Chidori.Hobbies`）。画家の図は「芸術家」、芸能人の図は「芸能人」（レシピの後ろ）のタブ、映画の図は映画のタブの中（最新と四角い札で切り替える。`DiningTabs.movie_tabs/1`）。頭のメニューと収集の画面の頭の段に「関連図」は無い。画面と道（`/relations?view=…`）はそのまま。対象なしで開いたら芸術家の図
 - **図を見る画面（`/relations`）と収集の画面（`/collect/relations`）は同じ `RelationsLive`**（`@collect_mode`）。収集の設定・名簿の広さ・区画・消えたもの・依頼文・
   映画の「最新情報からの引き継ぎ」は収集の画面。詳細の「区画を先に見て」「詳しく調べて」は図を見る画面に残す（見ている 1 件から頼む口）。「見た映画を足す」は映画のタブの中の「見た映画」（`ChidoriWeb.SeenFilms`）
+
+- 映画の図だけのアプリ（`/films`。`live_action` の `:app`。`@app`）も同じ `RelationsLive`。図を画面いっぱいに出し（器の `data-app` → `relation_map.js` の `isApp`。いつも `is-full`）、図の下の絞り込み（`#graph-filters`）は「絞込」で開く枠に入れる。頭や説明を出さない判定は `@bare`（埋め込みとアプリ）、埋め込みだけのものは `@embed`。縦の間隔は画面の縦横比まで広げる（`room` → `@room_ratio` → `Graph.stretch/2`）。manifest・名前・アイコンは `Layouts.home_app/1` が替える。アプリの中に、外の画面へ同じ窓で移るリンクを足さない（戻れない）
 
 - 画家の図（収集は網羅）と芸能人の図（`Chidori.Relations.People`・収集 `chidori_people`）は同じ仕組み。図の読み方の違いは
   `Graph.from_docs/2` に渡す仕様に寄せてあり、画家の図はその既定

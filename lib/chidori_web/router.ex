@@ -29,6 +29,9 @@ defmodule ChidoriWeb.Router do
     # 記事のタグから育てたトピック。仕分けを頼むのもここ
     live "/relations", RelationsLive, :index
 
+    # 映画の関連図だけのアプリ（ホーム画面に別のアプリとして入れる。manifest は /films.webmanifest）
+    live "/films", RelationsLive, :app
+
     # 依頼を出す画面。送るのも読み直すのも Chiezo への往復なので、押した人を待たせない
     live "/datasets", DatasetsLive, :index
 

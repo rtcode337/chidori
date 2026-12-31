@@ -48,6 +48,9 @@ defmodule ChidoriWeb.RelationsLive do
   # 知名度の下限の選択肢（閲覧数。0 はすべて。`fame_floor`）
   @fame_floors [0, 3_000, 10_000, 30_000]
 
+  # アプリの図を縦に広げる上限（高さ ÷ 幅）
+  @max_room_ratio 3.0
+
   # 札どうしのあいだに空ける幅（図の座標）。0 にすると線がぴったり接して、
   # 2 枚あるのか 1 枚なのか読めなくなる
   @label_gap 2
@@ -57,7 +60,15 @@ defmodule ChidoriWeb.RelationsLive do
     {:ok,
      socket
      |> assign(
-       page_title: "関連図",
+       page_title: if(socket.assigns.live_action == :app, do: "映画の関連図", else: "関連図"),
+       # 映画の図だけのアプリ（`/films`）として開いたか。名前・アイコン・manifest をレイアウトが替える
+       # （`Layouts.home_app/1`。レイアウトは最初の応答でだけ描かれるので、ここで決める）
+       home_app: if(socket.assigns.live_action == :app, do: :films),
+       # アプリの「絞り込み」の枠を開いているか（図の画面では図の下にいつも出ている）
+       filters_open: false,
+       # アプリで図を出せる場所の縦横比（高さ ÷ 幅。画面が知らせる）。全体を出したときに画面の高さを
+       # 使い切るように、図の縦の間隔をこれに合わせて広げる（`shown/2`）
+       room_ratio: nil,
        detail: nil,
        artwork: nil,
        # 押した画家の記事の先頭画像（自画像や写真）。nil / :loading / 見つかったもの / :none
@@ -186,10 +197,15 @@ defmodule ChidoriWeb.RelationsLive do
     # **どれを最初に開くかは 1 か所で決める**（`Relations.valid_key/1`）——
     # ここにも既定を書くと、片方だけ直したときに URL の有無で別の図が出る
     # 対象なしで（か知らない対象で）開いたら芸術家の図（関連図はどれも趣味の段に並べた）
+    # 映画の図だけのアプリ（`/films`）では、いつも映画の図
+    app = socket.assigns.live_action == :app
+
     view =
-      if Relations.chiezo_view?(params["view"]),
-        do: params["view"],
-        else: "painters"
+      cond do
+        app -> "films"
+        Relations.chiezo_view?(params["view"]) -> params["view"]
+        true -> "painters"
+      end
 
     # 種類を切り替えたら購読も付け替える。付け替えないと、見ていない側の
     # 収集結果でこの画面が書き換わる
@@ -218,7 +234,12 @@ defmodule ChidoriWeb.RelationsLive do
         collect_mode: collect_mode,
         base_path: if(collect_mode, do: "/collect/relations", else: "/relations"),
         # トップページに埋め込まれているか（頭のメニューとタブと設定を出さない）
-        embed: params["embed"] == "1",
+        embed: params["embed"] == "1" and not app,
+        app: app,
+        # 図だけを出す形か（埋め込みとアプリ。頭のメニュー・見出し・図の下の説明を出さない）
+        bare: params["embed"] == "1" or app,
+        # Chidori の画面から開いたアプリの形か（戻る口を出す。ホーム画面から開いたときは出さない）
+        from_chidori: app and params["from"] == "chidori",
         relation: Relations.current(view),
         mark_saved: nil,
         carry_pending: nil,
@@ -590,6 +611,13 @@ defmodule ChidoriWeb.RelationsLive do
      )}
   end
 
+  # アプリの「絞り込み」の枠
+  def handle_event("open_filters", _params, socket),
+    do: {:noreply, assign(socket, filters_open: true)}
+
+  def handle_event("close_filters", _params, socket),
+    do: {:noreply, assign(socket, filters_open: false)}
+
   # 閉じ方は3つとも同じところへ来る（ボタン・図の外を押す・Esc）
   def handle_event("close_work", _params, socket) do
     {:noreply,
@@ -603,6 +631,13 @@ defmodule ChidoriWeb.RelationsLive do
   end
 
   def handle_event("viewport", _params, socket), do: {:noreply, socket}
+
+  # アプリの図を出せる場所の縦横比（`relation_map.js`）。極端な値（とても細長い窓）は間延びするので止める
+  def handle_event("room", %{"ratio" => ratio}, %{assigns: %{app: true}} = socket)
+      when is_number(ratio) and ratio > 0,
+      do: {:noreply, assign(socket, room_ratio: min(ratio, @max_room_ratio), viewport: nil)}
+
+  def handle_event("room", _params, socket), do: {:noreply, socket}
 
   # 名前で探す。**候補を出すだけで、図はまだ動かさない** —— 打っている途中で
   # 図が飛び回ると、どこを見ていたのか分からなくなる
@@ -649,7 +684,8 @@ defmodule ChidoriWeb.RelationsLive do
   # この口の役目 —— 探す欄は名前を打てる人のためのもので、
   # 「前に見たあの画家」を探すのには使えない
   def handle_event("focus_marked", %{"name" => name}, socket) do
-    {:noreply, focus_node(socket, name)}
+    # アプリの絞り込みの枠の一覧から選んだら、枠を閉じて図を見せる
+    {:noreply, socket |> assign(filters_open: false) |> focus_node(name)}
   end
 
   def handle_event("clear_search", _params, socket) do
@@ -1143,10 +1179,16 @@ defmodule ChidoriWeb.RelationsLive do
   読めません（絞った意味が無い）。
   """
   def shown(relation, assigns) do
-    case hidden_names(relation, assigns) do
-      [] -> filtered(relation, assigns)
-      # 国の帯と公開年で読む図のまま置き直す（残りが少なくても読ませる置き方にしない）
-      hidden -> relation |> Graph.without(hidden, layout: :full) |> filtered(assigns)
+    shown =
+      case hidden_names(relation, assigns) do
+        [] -> filtered(relation, assigns)
+        # 国の帯と公開年で読む図のまま置き直す（残りが少なくても読ませる置き方にしない）
+        hidden -> relation |> Graph.without(hidden, layout: :full) |> filtered(assigns)
+      end
+
+    case assigns[:room_ratio] do
+      nil -> shown
+      ratio -> Graph.stretch(shown, shown.width * ratio)
     end
   end
 

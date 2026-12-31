@@ -4,23 +4,25 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="csrf-token" content={get_csrf_token()} />
-    <.live_title prefix="Chidori — " default="Chiezo の手元" phx-no-format>{assigns[:page_title]}</.live_title>
+    <%!-- 名前・アイコン・manifest は、映画の図だけのアプリ（/films）では別のものになる --%>
+    <% home = home_app(assigns[:home_app]) %>
+    <.live_title prefix={home.title_prefix} default="Chiezo の手元" phx-no-format>{assigns[:page_title]}</.live_title>
     <%!-- 画面のヘッダーのマークと同じ絵。原本は images/icon.svg で、PNG はそこから作る。
          ここから指すのは images/ 配下だけにする —— Plug.Static の `only` は先頭の
          セグメントで見るので、`/favicon.ico` を指すとハッシュ付きの名前が 404 になる。
          素の `/favicon.ico` はブラウザが自分で取りに来るぶんだけ残してある --%>
-    <link rel="icon" href={~p"/images/icon.svg"} type="image/svg+xml" />
-    <link rel="icon" href={~p"/images/icon-64.png"} type="image/png" sizes="64x64" />
-    <link rel="apple-touch-icon" href={~p"/images/icon-180.png"} />
-    <meta name="theme-color" content="#f97316" />
+    <link rel="icon" href={home.icon_svg} type="image/svg+xml" />
+    <link rel="icon" href={home.icon_64} type="image/png" sizes="64x64" />
+    <link rel="apple-touch-icon" href={home.icon_180} />
+    <meta name="theme-color" content={home.theme_color} />
     <%!-- ホーム画面に入れたときの名前と見た目（PWA）。**通知を受けるにはここが要る** ——
          iPhone はホーム画面から開いた Chidori にだけ Web Push を許す。
          manifest と sw.js は**素の名前で指す**（`~p` を通すとハッシュ付きの名前になり、
          service worker は名前が変わるたびに別物として入り直す）。どちらも
          `ChidoriWeb.static_paths/0` に入れてあるので、根から配れる --%>
-    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="manifest" href={home.manifest} />
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-title" content="Chidori" />
+    <meta name="apple-mobile-web-app-title" content={home.name} />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <link phx-track-static rel="stylesheet" href={~p"/assets/css/app.css"} />
     <script defer phx-track-static type="text/javascript" src={~p"/assets/js/app.js"}>

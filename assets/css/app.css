@@ -307,6 +307,16 @@ main.relations-page > div { padding-top: 0; }
 .relation-canvas.is-full .relation-bar { position: absolute; top: .75rem; left: .75rem; right: .75rem; z-index: 3; padding: 0; border: 0; background: none; pointer-events: none; }
 .relation-canvas.is-full .relation-bar > * { pointer-events: auto; }
 .relation-canvas.is-full .relation-hint { display: none; }
+/* 映画の図だけのアプリ（/films）。頭のメニューが無いので、図の器を main いっぱいに広げる。
+   position: fixed にしないのは画面の骨組みと同じ理由（root.html.heex）。地の色を図の下端に合わせ、
+   端末の下の帯との境目を見せない */
+body:has(.relations-page.is-app) { background: #eef0f9; }
+main.relations-page.is-app { display: flex; overflow: hidden; background: #eef0f9; }
+.relations-page.is-app > div { display: flex; flex-direction: column; flex: 1; width: 100%; min-width: 0; padding: 0; }
+.relation-canvas.is-app { flex: 1; min-height: 0; margin: 0; border: 0; border-radius: 0; box-shadow: none; }
+.relation-tools .app-back { padding: .3rem .7rem; border: 1px solid #dcdff0; border-radius: .6rem; background: rgba(255, 255, 255, .92); color: #3b4463; font-size: .78rem; font-weight: 700; text-align: center; text-decoration: none; }
+.app-filters .style-legend { margin-bottom: 0; }
+.mode-link.app-link { margin-left: 0; }
 .relation-canvas:active { cursor: grabbing; }
 .relation-canvas:fullscreen { height: 100vh; aspect-ratio: auto; border: 0; border-radius: 0; }
 /* 全画面が使えない端末（iOS の Safari は動画以外を全画面にできない）向けの代替。

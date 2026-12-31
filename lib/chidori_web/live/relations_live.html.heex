@@ -5,7 +5,7 @@
      どこにいるのか読めない）。
      頭のメニューとタブは main の外に置き、画面の上に残す（スクロールするのは main の中だけ。
      root.html.heex）。取り直している間は頭も止める（下の main と同じ理由） --%>
-<div :if={!@embed} class="relations-page page-head" inert={busy?(@relation) || nil}>
+<div :if={!@bare} class="relations-page page-head" inert={busy?(@relation) || nil}>
   <div>
     <% hobby? = Chidori.Relations.hobby?(@view) %>
     <ChidoriWeb.MainNav.main_nav active={
@@ -54,7 +54,7 @@
      押せないことを見せる（見た目だけ止めても、タブ送りでは押せてしまう） --%>
 <main
   id="page-scroll"
-  class={["relations-page", busy?(@relation) && "is-busy", @embed && "is-embed"]}
+  class={["relations-page", busy?(@relation) && "is-busy", @embed && "is-embed", @app && "is-app"]}
   inert={busy?(@relation) || nil}
   phx-hook="PageScroll"
 >
@@ -64,7 +64,7 @@
          **取得の行は図の下へ**（埋め込みでは図が主役。上に置くと図が押し下がる） --%>
     <%!-- 映画の図は趣味の映画のタブの中。見出しは最新・映画館・見た映画と同じもの
          （`DiningTabs.movie_intro/1`。違うと切り替えの札の位置がずれる）。図の説明は切り替えの下 --%>
-    <%= if @view == "films" and !@embed do %>
+    <%= if @view == "films" and !@bare do %>
       <ChidoriWeb.DiningTabs.movie_intro
         current={:graph}
         mode={if @collect_mode, do: :collect, else: :read}
@@ -75,11 +75,17 @@
       />
       <section class="relations-intro film-intro">
         <p :if={!@collect_mode}>{@relation.description}</p>
+        <%!-- 図だけのアプリ（`/films`）。**素のリンクで開く**（名前・アイコン・manifest はレイアウトが
+             持つので、ページごと読み込まないと替わらない） --%>
+        <p :if={!@collect_mode} class="muted-note">
+          <a href="/films?from=chidori" class="mode-link is-read app-link">図だけをアプリの形で開く</a>
+          ブラウザで開いて「ホーム画面に追加」すると、Chidori とは別の「映画の図」アプリになります。
+        </p>
         <p :if={@collect_mode}>名簿・巡回・区画・依頼文はここで決めます。</p>
         <.checked_line :if={!@collect_mode} relation={@relation} view={@view} />
       </section>
     <% end %>
-    <section :if={!@embed and @view != "films"} class="relations-intro">
+    <section :if={!@bare and @view != "films"} class="relations-intro">
       <p>{@relation.eyebrow}</p>
       <h1>{@relation.title}</h1>
       <p :if={!@collect_mode}>
@@ -121,7 +127,8 @@
          入れようと縮めると札が小さすぎて 1 枚も描けない。図と同じ比にすれば、
          拡大していない状態で全体が入り、はみ出すぶんはページのスクロールで見られる --%>
       <section
-        class={["relation-canvas", pick && "has-pick"]}
+        class={["relation-canvas", pick && "has-pick", @app && "is-app is-full"]}
+        data-app={@app}
         aria-label={@relation.title}
         id={"relation-canvas-#{@view}"}
         phx-hook="RelationMap"
@@ -188,7 +195,12 @@
             <button type="button" data-zoom="in" aria-label="拡大">＋</button>
             <button type="button" data-zoom="out" aria-label="縮小">−</button>
             <button type="button" data-zoom="reset" aria-label="全体を表示">全体</button>
-            <ChidoriWeb.FullscreenButton.fullscreen_button />
+            <ChidoriWeb.FullscreenButton.fullscreen_button :if={!@app} />
+            <%!-- アプリではいつも画面いっぱいなので、全画面の代わりに、図の下にあった絞り込みを開く口を置く --%>
+            <button :if={@app} type="button" phx-click="open_filters" aria-haspopup="dialog">
+              絞込
+            </button>
+            <a :if={@from_chidori} href="/relations?view=films" class="app-back">戻る</a>
           </div>
         </div>
         <%!-- 案内は端末で変える。押しても全画面にならない PC に「押すと全画面」と
@@ -449,7 +461,7 @@
          説明も影響元もまだ無いことが多い）。押すとその人たちだけになる --%>
       <section
         :if={
-          !@embed and Chidori.Relations.chiezo_view?(@view) and is_integer(@relation[:unreviewed]) and
+          !@bare and Chidori.Relations.chiezo_view?(@view) and is_integer(@relation[:unreviewed]) and
             @relation.unreviewed > 0
         }
         class="changed-note review-note"
@@ -477,7 +489,7 @@
          その人たちだけになるので、絞り込みの仲間として並べたほうが見つかる。
          動いたものが無ければ出さない（最初の一括作成では全部が同じ刻みになる）--%>
       <section
-        :if={!@embed and Chidori.Relations.chiezo_view?(@view) and changed_note(@relation)}
+        :if={!@bare and Chidori.Relations.chiezo_view?(@view) and changed_note(@relation)}
         class="changed-note"
       >
         <p>{changed_note(@relation)}</p>
@@ -491,132 +503,163 @@
         </button>
       </section>
 
-      <%!-- 色の凡例。**図の真下に置く** —— 色を見てから凡例を探すので、間に何かを
-         挟むと目が行き来する。**押すとその様式だけになる**（もう一度押すと戻る）--%>
-      <%!-- 見た作品の数（札の右上の黄色いしおりが目印） --%>
-      <p
-        :if={!@embed and seen_count(@marks, @relation[:nodes]) > 0}
-        class="seen-legend muted-note"
+      <%!-- 絞り込み。図の画面では図の下にそのまま並べ、**アプリ（`/films`）では「絞込」で開く枠**に入れる
+         （図が画面いっぱいで、下に並べる場所が無い）。中身は同じもの --%>
+      <div
+        :if={!@app or @filters_open}
+        class={@app && "artwork-backdrop"}
+        phx-window-keydown={@app && "close_filters"}
+        phx-key={@app && "Escape"}
       >
-        <svg class="seen-legend-flag" viewBox="-12 -1 13 18" aria-hidden="true">
-          <path class="seen-flag-cloth" d={flag_path(11)} />
-        </svg>
-        のしおりが付いているのが、見た記録のある{if @view == "films", do: "作品", else: "人"}です（{seen_count(
-          @marks,
-          @relation[:nodes]
-        )}{counter_of(@view)}）。
-        <%!-- 見た作品を除いて置き直した図にする（同じ監督・主演の線は残った作品でつなぎ直す） --%>
-        <button
-          type="button"
-          class={["seen-toggle", @unseen_only && "is-on"]}
-          phx-click="toggle_unseen"
-          aria-pressed={to_string(@unseen_only)}
+        <div
+          id="graph-filters"
+          class={@app && "artwork app-filters"}
+          role={@app && "dialog"}
+          aria-modal={@app && "true"}
+          aria-label={@app && "絞り込み"}
+          phx-click-away={@app && "close_filters"}
         >
-          {if @unseen_only,
-            do: "見た#{if @view == "films", do: "作品", else: "人"}も出す",
-            else: "見ていない#{if @view == "films", do: "作品", else: "人"}だけにする"}
-        </button>
-      </p>
-      <%!-- 知名度の下限。**図に出す作品を閲覧数で絞る**（目録は 2,500 本を超え、全部を描くとスマホでは重い）。
-         見た記録・印のある作品と選んだ作品は下限に満たなくても出す（`below_floor/3`） --%>
-      <form
-        :if={!@embed and @view == "films"}
-        id="fame-floor"
-        class="seen-legend muted-note fame-floor"
-        phx-change="fame_floor"
-      >
-        <label>
-          知名度
-          <select name="floor">
-            <option :for={floor <- fame_floors()} value={floor} selected={floor == @fame_floor}>
-              {fame_floor_label(floor)}
-            </option>
-          </select>
-        </label>
-        <span :if={@fame_floor > 0}>
-          （閲覧数の少ない {length(below_floor(@relation, assigns))} 本を隠しています。見た作品は出します）
-        </span>
-      </form>
-      <%!-- いまは見られない印の作品（見ていない作品だけの図では一緒に隠す。出すこともできる） --%>
-      <p
-        :if={!@embed and @view == "films" and unavailable_count(@marks, @relation[:nodes]) > 0}
-        class="seen-legend muted-note"
-      >
-        いまは見られない印の作品が {unavailable_count(@marks, @relation[:nodes])} 本あります{if @unseen_only and
-                                                                                !@unavailable_shown,
-                                                                              do: "（いまは隠しています）",
-                                                                              else: ""}。
-        <button
-          :if={@unseen_only}
-          type="button"
-          class={["seen-toggle", @unavailable_shown && "is-on"]}
-          phx-click="toggle_unavailable_shown"
-          aria-pressed={to_string(@unavailable_shown)}
-        >
-          {if @unavailable_shown, do: "見られない作品を隠す", else: "見られない作品も出す"}
-        </button>
-      </p>
-      <%!-- **いまは見られない作品の一覧**（畳む）。付けた日の古い順（見直す順）。名前で図のその作品へ寄り、
-         「サブスクを探す」で配信の有無を確かめ、見られるようになったら外す --%>
-      <% unavailable = unavailable_rows(@marks, @relation[:nodes]) %>
-      <details
-        :if={!@embed and @view == "films" and unavailable != []}
-        id="unavailable-list"
-        class="seen-unavailable"
-        phx-mounted={Phoenix.LiveView.JS.ignore_attributes(["open"])}
-      >
-        <summary>いまは見られない作品（{length(unavailable)} 本）</summary>
-        <ul class="unavailable-list">
-          <li :for={{name, on} <- unavailable}>
+          <div :if={@app} class="artwork-head">
+            <strong>絞り込み</strong>
+            <button type="button" phx-click="close_filters">閉じる</button>
+          </div>
+          <%!-- 色の凡例。**図の真下に置く** —— 色を見てから凡例を探すので、間に何かを
+             挟むと目が行き来する。**押すとその様式だけになる**（もう一度押すと戻る）--%>
+          <%!-- 見た作品の数（札の右上の黄色いしおりが目印） --%>
+          <p
+            :if={!@embed and seen_count(@marks, @relation[:nodes]) > 0}
+            class="seen-legend muted-note"
+          >
+            <svg class="seen-legend-flag" viewBox="-12 -1 13 18" aria-hidden="true">
+              <path class="seen-flag-cloth" d={flag_path(11)} />
+            </svg>
+            のしおりが付いているのが、見た記録のある{if @view == "films", do: "作品", else: "人"}です（{seen_count(
+              @marks,
+              @relation[:nodes]
+            )}{counter_of(@view)}）。
+            <%!-- 見た作品を除いて置き直した図にする（同じ監督・主演の線は残った作品でつなぎ直す） --%>
             <button
               type="button"
-              class="doc-diff-link"
-              phx-click="focus_marked"
-              phx-value-name={name}
+              class={["seen-toggle", @unseen_only && "is-on"]}
+              phx-click="toggle_unseen"
+              aria-pressed={to_string(@unseen_only)}
             >
-              {name}
+              {if @unseen_only,
+                do: "見た#{if @view == "films", do: "作品", else: "人"}も出す",
+                else: "見ていない#{if @view == "films", do: "作品", else: "人"}だけにする"}
             </button>
-            <span class="muted-note">（{Date.to_iso8601(on)} から）</span>
-            <a
-              href={Chidori.Relations.Films.subscription_search_url(name)}
-              target="_blank"
-              rel="noreferrer"
-              class="sub-search-link"
-            >
-              サブスクを探す ↗
-            </a>
-            <button type="button" phx-click="toggle_unavailable" phx-value-name={name}>外す</button>
-          </li>
-        </ul>
-      </details>
-      <section
-        :if={!@embed and Chidori.Relations.chiezo_view?(@view) and style_legend(@relation) != []}
-        class="style-legend"
-      >
-        <ul>
-          <li :for={{style, count, hue} <- style_legend(@relation)}>
+          </p>
+          <%!-- 知名度の下限。**図に出す作品を閲覧数で絞る**（目録は 2,500 本を超え、全部を描くとスマホでは重い）。
+             見た記録・印のある作品と選んだ作品は下限に満たなくても出す（`below_floor/3`） --%>
+          <form
+            :if={!@embed and @view == "films"}
+            id="fame-floor"
+            class="seen-legend muted-note fame-floor"
+            phx-change="fame_floor"
+          >
+            <label>
+              知名度
+              <select name="floor">
+                <option
+                  :for={floor <- fame_floors()}
+                  value={floor}
+                  selected={floor == @fame_floor}
+                >
+                  {fame_floor_label(floor)}
+                </option>
+              </select>
+            </label>
+            <span :if={@fame_floor > 0}>
+              （閲覧数の少ない {length(below_floor(@relation, assigns))} 本を隠しています。見た作品は出します）
+            </span>
+          </form>
+          <%!-- いまは見られない印の作品（見ていない作品だけの図では一緒に隠す。出すこともできる） --%>
+          <p
+            :if={
+              !@embed and @view == "films" and unavailable_count(@marks, @relation[:nodes]) > 0
+            }
+            class="seen-legend muted-note"
+          >
+            いまは見られない印の作品が {unavailable_count(@marks, @relation[:nodes])} 本あります{if @unseen_only and
+                                                                                    !@unavailable_shown,
+                                                                                  do:
+                                                                                    "（いまは隠しています）",
+                                                                                  else: ""}。
             <button
+              :if={@unseen_only}
               type="button"
-              class={@style_filter == style && "on"}
-              phx-click="filter_style"
-              phx-value-style={style}
-              aria-pressed={to_string(@style_filter == style)}
+              class={["seen-toggle", @unavailable_shown && "is-on"]}
+              phx-click="toggle_unavailable_shown"
+              aria-pressed={to_string(@unavailable_shown)}
             >
-              <span class="swatch" style={"background: hsl(#{hue} 62% 72%)"}></span>
-              {style}<span class="muted-note">{count}{counter_of(@view)}</span>
+              {if @unavailable_shown, do: "見られない作品を隠す", else: "見られない作品も出す"}
             </button>
-          </li>
-          <li :if={@style_filter}>
-            <button type="button" class="clear" phx-click="filter_style" phx-value-style="">
-              すべて出す
-            </button>
-          </li>
-        </ul>
-      </section>
+          </p>
+          <%!-- **いまは見られない作品の一覧**（畳む）。付けた日の古い順（見直す順）。名前で図のその作品へ寄り、
+             「サブスクを探す」で配信の有無を確かめ、見られるようになったら外す --%>
+          <% unavailable = unavailable_rows(@marks, @relation[:nodes]) %>
+          <details
+            :if={!@embed and @view == "films" and unavailable != []}
+            id="unavailable-list"
+            class="seen-unavailable"
+            phx-mounted={Phoenix.LiveView.JS.ignore_attributes(["open"])}
+          >
+            <summary>いまは見られない作品（{length(unavailable)} 本）</summary>
+            <ul class="unavailable-list">
+              <li :for={{name, on} <- unavailable}>
+                <button
+                  type="button"
+                  class="doc-diff-link"
+                  phx-click="focus_marked"
+                  phx-value-name={name}
+                >
+                  {name}
+                </button>
+                <span class="muted-note">（{Date.to_iso8601(on)} から）</span>
+                <a
+                  href={Chidori.Relations.Films.subscription_search_url(name)}
+                  target="_blank"
+                  rel="noreferrer"
+                  class="sub-search-link"
+                >
+                  サブスクを探す ↗
+                </a>
+                <button type="button" phx-click="toggle_unavailable" phx-value-name={name}>外す</button>
+              </li>
+            </ul>
+          </details>
+          <section
+            :if={
+              !@embed and Chidori.Relations.chiezo_view?(@view) and style_legend(@relation) != []
+            }
+            class="style-legend"
+          >
+            <ul>
+              <li :for={{style, count, hue} <- style_legend(@relation)}>
+                <button
+                  type="button"
+                  class={@style_filter == style && "on"}
+                  phx-click="filter_style"
+                  phx-value-style={style}
+                  aria-pressed={to_string(@style_filter == style)}
+                >
+                  <span class="swatch" style={"background: hsl(#{hue} 62% 72%)"}></span>
+                  {style}<span class="muted-note">{count}{counter_of(@view)}</span>
+                </button>
+              </li>
+              <li :if={@style_filter}>
+                <button type="button" class="clear" phx-click="filter_style" phx-value-style="">
+                  すべて出す
+                </button>
+              </li>
+            </ul>
+          </section>
+        </div>
+      </div>
 
       <%!-- 出典を並べていた右半分を畳んで、説明のほうを広げた。**読むのは見方のほう**で、
          出典は表示例のものが固定で出ているだけだった --%>
-      <section :if={!@embed} class="relation-guide">
+      <section :if={!@bare} class="relation-guide">
         <h2>この図の見方</h2>
         <%= if @view == "painters" do %>
           <p>
@@ -694,7 +737,7 @@
          読めない --%>
     <%!-- 設定はページの名前を冠した 1 つの枠にまとめる（他の画面と同じ形）--%>
     <section
-      :if={!@embed and @collect_mode}
+      :if={!@bare and @collect_mode}
       class={[
         "settings-panel",
         settings_ready?(@settings) && stopped_class(with_settings(@relation, @settings))
@@ -1075,10 +1118,12 @@
                 <p class="muted-note">Wikipedia の説明が見つかりませんでした。</p>
             <% end %>
             <%!-- 芸能人の図でその人を探す（図に載っていればその人へ寄り、無ければ名前で探した形で開く） --%>
+            <% people_href =
+              "/relations?" <> URI.encode_query(%{"view" => "people", "focus" => person.name}) %>
             <p>
-              <.link patch={"/relations?" <> URI.encode_query(%{"view" => "people", "focus" => person.name})}>
-                芸能人の図で探す
-              </.link>
+              <.link :if={!@app} patch={people_href}>芸能人の図で探す</.link>
+              <%!-- アプリは映画の図だけなので、別の窓で開く（同じ窓で移ると、アプリの中から戻れない） --%>
+              <a :if={@app} href={people_href} target="_blank" rel="noopener">芸能人の図で探す ↗</a>
             </p>
             <h4 class="edge-heading">図にある{person.role}作品（{length(person.films)} 本）</h4>
             <ul class="edge-person-films">
@@ -1316,7 +1361,7 @@
         <p :if={@detail[:summary]} class="artwork-extract">{@detail.summary}</p>
         <%!-- **その 1 件の区画へ飛ぶ**（収集の画面の区画の表。その行を開いて目立たせる）。巡回がどこまで
              見たか・先に見てもらうかを、その 1 件から辿れるように --%>
-        <p :if={!@embed and Chidori.Relations.chiezo_view?(@view)} class="partition-jump">
+        <p :if={!@bare and Chidori.Relations.chiezo_view?(@view)} class="partition-jump">
           <.link navigate={"/collect/relations?" <> URI.encode_query(%{"view" => @view, "partition_of" => @detail.name})}>
             この{unit_of(@view)}の区画を見る
           </.link>

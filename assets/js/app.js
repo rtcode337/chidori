@@ -122,7 +122,8 @@ window.addEventListener("chidori:copy", async event => {
 // 通知（Web Push）を受けて出す service worker。**どの画面からも入れておく** ——
 // 通知を押して開いた画面を、すでに開いている Chidori へ移すには、その画面を
 // service worker が受け持っている必要がある。https（か localhost）でないと入らない
-if ("serviceWorker" in navigator && window.isSecureContext) {
+// 映画の図だけのアプリ（/films）は通知の行き先を受け持たない（sw.js も、この窓は選ばない）
+if ("serviceWorker" in navigator && window.isSecureContext && window.location.pathname !== "/films") {
   navigator.serviceWorker.register("/sw.js").catch(() => {})
 
   // 通知を押したとき、service worker から「ここへ移って」と頼まれたら**自分で移る**（sw.js の askToGo）。

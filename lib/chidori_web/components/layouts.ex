@@ -12,6 +12,35 @@ defmodule ChidoriWeb.Layouts do
   embed_templates "layouts/*"
 
   @doc """
+  ホーム画面に入れたときの名前・アイコン・manifest。ふだんは Chidori 本体、映画の関連図だけの
+  アプリ（`/films`。`home_app: :films`）では別のものを返します。**同じ manifest を指すと、
+  iPhone でも Android でも「Chidori」として入り、開くとニュースが出ます。**
+  """
+  def home_app(:films) do
+    %{
+      name: "映画の図",
+      title_prefix: nil,
+      manifest: "/films.webmanifest",
+      icon_svg: ~p"/images/films-icon.svg",
+      icon_64: ~p"/images/films-icon-64.png",
+      icon_180: ~p"/images/films-icon-180.png",
+      theme_color: "#332c75"
+    }
+  end
+
+  def home_app(_chidori) do
+    %{
+      name: "Chidori",
+      title_prefix: "Chidori — ",
+      manifest: "/manifest.webmanifest",
+      icon_svg: ~p"/images/icon.svg",
+      icon_64: ~p"/images/icon-64.png",
+      icon_180: ~p"/images/icon-180.png",
+      theme_color: "#f97316"
+    }
+  end
+
+  @doc """
   Renders your app layout.
 
   This function is typically invoked from every template,

@@ -196,6 +196,68 @@ defmodule ChidoriWeb.RelationsLiveTest do
     assert click.() =~ ~s(id="edge-name")
   end
 
+  test "アプリでは、図の縦の間隔を画面の縦横比まで広げる（足りていればそのまま）" do
+    graph =
+      Chidori.Relations.Graph.from_docs(
+        for(n <- 1..12, do: %{"title" => "作品#{n}", "tags" => ["映画", "年代:#{1950 + n}", "国:日本"]}),
+        Chidori.Relations.Films.graph_spec()
+      )
+
+    plain = %{style_filter: nil, changed_only: false, review_filter: nil}
+    tall = RelationsLive.shown(graph, Map.put(plain, :room_ratio, 2.0))
+    assert tall.height == graph.width * 2.0
+
+    # 札が図の上から下まで広がる（並びの順は変わらない）
+    spread = fn shown -> shown.nodes |> Enum.map(& &1.y) |> Enum.min_max() end
+    {top, bottom} = spread.(graph)
+    {tall_top, tall_bottom} = spread.(tall)
+    assert tall_bottom - tall_top > bottom - top
+    assert tall_top > 0 and tall_bottom < tall.height
+
+    assert Enum.sort_by(graph.nodes, & &1.y) |> Enum.map(& &1.name) ==
+             Enum.sort_by(tall.nodes, & &1.y) |> Enum.map(& &1.name)
+
+    for {before, now} <- Enum.zip(graph.nodes, tall.nodes) do
+      # 変わるのは縦の位置だけ（札の大きさも横の位置も同じ）
+      assert Map.delete(now, :y) == Map.delete(before, :y)
+    end
+
+    assert RelationsLive.shown(graph, Map.put(plain, :room_ratio, 0.1)) == graph
+    assert RelationsLive.shown(graph, plain) == graph
+  end
+
+  test "映画の図だけのアプリは、図と道具だけを出し、絞り込みは枠で開く", %{conn: conn} do
+    {:ok, live, html} = live(conn, ~p"/films")
+
+    assert html =~ ~r|class="relation-canvas[^"]*is-app is-full"|
+    refute html =~ "page-head"
+    refute html =~ "この図の見方"
+    refute html =~ "全画面で見る"
+    refute html =~ ~s(id="graph-filters")
+    # ホーム画面から開いたときは、戻る先が無い
+    refute html =~ "app-back"
+
+    html = live |> element("button", "絞込") |> render_click()
+    assert html =~ ~s(id="graph-filters")
+    assert html =~ ~s(id="fame-floor")
+
+    html = live |> element("#graph-filters button", "閉じる") |> render_click()
+    refute html =~ ~s(id="graph-filters")
+
+    # 詳細から収集の画面へは出ない
+    refute render_click(live, "close_work", %{}) =~ "/collect/"
+
+    # Chidori の画面から開いたときは、戻る口がある
+    {:ok, _live, html} = live(conn, ~p"/films?from=chidori")
+    assert html =~ ~s(class="app-back")
+
+    # いつもの画面には入口があり、絞り込みは図の下に並んだまま
+    {:ok, _live, html} = live(conn, ~p"/relations?view=films")
+    assert html =~ ~s(href="/films?from=chidori")
+    assert html =~ ~s(id="fame-floor")
+    refute html =~ ~s(class="artwork app-filters")
+  end
+
   test "隠した作品をまたいでつなぎ直した線も、2 回押すと詳細を開く", %{conn: conn} do
     {:ok, live, _html} = live(conn, ~p"/relations?view=films")
 

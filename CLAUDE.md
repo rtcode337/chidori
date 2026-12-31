@@ -89,7 +89,7 @@ Chidori はそれを人に見せ、人の意図（何を集めてほしいか・
   - `socket_origin.ex` —— LiveView の接続元の見比べ（`PHX_CHECK_ORIGIN`）
 - `assets/js/` — 図の操作（`pan_zoom.js` を関連図・トピック・区画の地図・県の地図で共有）、地理院タイル、スワイプ、Web Push、
   中身のスクロール位置（`page_scroll.js`）
-- `priv/geo/` — 白地図 `japan_coast.json` と県の境界 `japan_prefectures.json`（どちらも Natural Earth。県は `scripts/build_prefectures.py` で作る）。`priv/static/` — PWA の `manifest.webmanifest`・`sw.js`・アイコン
+- `priv/geo/` — 白地図 `japan_coast.json` と県の境界 `japan_prefectures.json`（どちらも Natural Earth。県は `scripts/build_prefectures.py` で作る）。`priv/static/` — PWA の `manifest.webmanifest`（映画の図だけのアプリ `/films` は `films.webmanifest`）・`sw.js`・アイコン
 - `docs/` — 人向けの詳しい説明（README から辿る）。`basic-design.md`・`technology-selection.md` は作り始める前の構想で、今の実装とは違う
 
 ## コマンド

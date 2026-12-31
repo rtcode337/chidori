@@ -48,12 +48,39 @@ defmodule ChidoriWeb.PwaTest do
              "url.pathname + url.search === window.location.pathname + window.location.search"
   end
 
+  test "映画の図だけのアプリは、Chidori とは別のアプリとして入る", %{conn: conn} do
+    manifest = get(conn, "/films.webmanifest")
+    assert manifest.status == 200
+
+    # id と開始の道が本体と違うので、別のアプリになる
+    assert %{"id" => "/films", "start_url" => "/films", "scope" => "/films"} =
+             Jason.decode!(manifest.resp_body)
+
+    films = build_conn() |> get("/films") |> html_response(200)
+    assert films =~ ~s(rel="manifest" href="/films.webmanifest")
+    assert films =~ ~s(name="apple-mobile-web-app-title" content="映画の図")
+    assert films =~ "/images/films-icon-180"
+
+    # 本体の画面は今までどおり
+    main = build_conn() |> get("/relations?view=films") |> html_response(200)
+    assert main =~ ~s(rel="manifest" href="/manifest.webmanifest")
+    assert main =~ ~s(name="apple-mobile-web-app-title" content="Chidori")
+
+    # 通知の行き先は、このアプリの窓では開かない
+    sw = File.read!(Application.app_dir(:chidori, "priv/static/sw.js"))
+    assert sw =~ ~s(at.pathname !== "/films")
+  end
+
   test "manifest が指すアイコンは、実際に配れる", %{conn: _conn} do
-    %{"icons" => icons} =
-      :chidori
-      |> Application.app_dir("priv/static/manifest.webmanifest")
-      |> File.read!()
-      |> Jason.decode!()
+    icons =
+      for name <- ["manifest.webmanifest", "films.webmanifest"],
+          icon <-
+            :chidori
+            |> Application.app_dir("priv/static/#{name}")
+            |> File.read!()
+            |> Jason.decode!()
+            |> Map.fetch!("icons"),
+          do: icon
 
     for %{"src" => src, "sizes" => sizes} <- icons do
       conn = get(build_conn(), src)

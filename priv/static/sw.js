@@ -83,7 +83,11 @@ self.addEventListener("notificationclick", event => {
   event.waitUntil((async () => {
     await leaveNote(url)
     const windows = await self.clients.matchAll({type: "window", includeUncontrolled: true})
-    const same = windows.find(client => new URL(client.url).origin === self.location.origin)
+    // 映画の図だけのアプリ（/films）の窓は使わない（通知の行き先を開くと、図のアプリがニュースに化ける）
+    const same = windows.find(client => {
+      const at = new URL(client.url)
+      return at.origin === self.location.origin && at.pathname !== "/films"
+    })
 
     if (same) {
       try {
