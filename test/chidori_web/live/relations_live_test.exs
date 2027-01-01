@@ -5,6 +5,12 @@ defmodule ChidoriWeb.RelationsLiveTest do
 
   alias ChidoriWeb.RelationsLive
 
+  # 図は 1 つのプロセスが持ち続けるので、ほかのテスト（別のファイルも）が読ませた図や状態が
+  # 残っていると、実行順で結果が変わる。毎回、読み込み前の状態から始める
+  setup do
+    restart_relations()
+  end
+
   test "対象なしで開くと芸術家の図（関連図はどれも趣味の段に並ぶ）", %{conn: conn} do
     {:ok, _live, html} = live(conn, ~p"/relations")
 
@@ -1802,11 +1808,6 @@ defmodule ChidoriWeb.RelationsLiveTest do
 
   describe "探して寄る" do
     alias ChidoriWeb.RelationsLive
-
-    # ほかのテストが読ませた図（1 人だけの図など）が残っていると、実行順で結果が変わる
-    setup do
-      restart_relations()
-    end
 
     test "選んだ人と繋がっている相手は、小さくても描く" do
       # 周りの関連図を読むために寄っているので、小さいという理由で消えては用をなさない
