@@ -145,12 +145,16 @@
               class="relation-search"
               phx-change="search"
               phx-submit="search"
+              phx-click-away={@matches != [] && "search_close"}
               autocomplete="off"
             >
               <input
                 type="search"
                 name="q"
                 value={@query}
+                phx-focus="search_open"
+                phx-keydown="search_close"
+                phx-key="Escape"
                 placeholder={"#{unit_of(@view)}を探す"}
                 aria-label={"#{unit_of(@view)}を探す"}
               />

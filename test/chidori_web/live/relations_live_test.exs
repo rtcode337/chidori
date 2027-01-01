@@ -1840,6 +1840,18 @@ defmodule ChidoriWeb.RelationsLiveTest do
       assert html =~ "ゴッホ"
     end
 
+    test "空のまま欄に入ると候補を出し、欄の外を押すか Esc で閉じる", %{conn: conn} do
+      {:ok, live, html} = live(conn, ~p"/relations?view=painters")
+      refute html =~ "relation-matches"
+
+      input = element(live, ".relation-search input")
+      ranked? = Enum.any?(Chidori.Relations.current("painters").nodes, &((&1[:views] || 0) > 0))
+      assert render_focus(input, %{"value" => ""}) =~ "relation-matches" == ranked?
+
+      assert render_focus(input, %{"value" => "ゴッホ"}) =~ "relation-matches"
+      refute render_keydown(input, %{"key" => "Escape"}) =~ "relation-matches"
+    end
+
     test "選んだ人へ寄るときは、いま描いている図の上の位置を渡す（倍率は画面の側で変えない）", %{conn: conn} do
       {:ok, live, _html} = live(conn, ~p"/relations?view=painters")
       node = hd(Chidori.Relations.current("painters").nodes)
@@ -2151,6 +2163,30 @@ defmodule ChidoriWeb.RelationsLiveTest do
       assert [%{rank: 2} | _] = RelationsLive.search(relation, "#2")
       # 数字だけは題名の一部として探す
       assert names.("1917") == ["1917"]
+    end
+
+    test "空の探す欄の候補は、絞り込みで外した札を除いて順位の上から 10 件" do
+      nodes =
+        for n <- 1..14, do: %{name: "作品#{n}", views: 100_000 - n * 1_000, tags: [], radius: 10}
+
+      relation = %{nodes: [%{name: "無名", views: 0, tags: [], radius: 5} | Enum.shuffle(nodes)]}
+
+      names = fn assigns ->
+        relation |> RelationsLive.suggestions(assigns) |> Enum.map(& &1.name)
+      end
+
+      assert names.(%{style_filter: nil}) == for(n <- 1..10, do: "作品#{n}")
+
+      # 見た作品と、知名度の下限に満たない作品を外す。順位は全体の中のまま
+      assigns = %{
+        style_filter: nil,
+        unseen_only: true,
+        marks: %{"作品2" => %Mark{seen: true}},
+        fame_floor: 95_000
+      }
+
+      assert names.(assigns) == ["作品1", "作品3", "作品4", "作品5"]
+      assert [%{rank: 1}, %{rank: 3} | _] = RelationsLive.suggestions(relation, assigns)
     end
 
     test "札ごとの大きさの順位（同じ数なら同じ順位、閲覧数の無い札は入れない）" do

@@ -39,7 +39,7 @@ defmodule ChidoriWeb.RelationsLive do
   @viewport_margin 0.35
 
   # 検索で出す候補の数。**選ぶための一覧**なので、多すぎると選べない
-  @max_matches 8
+  @max_matches 10
 
   # 凡例に並べる様式の数。**全部は並べない** —— 様式は AI が足していくので、
   # 増えるほど凡例が図より長くなる。少ない様式は丸の下の字で読む
@@ -653,8 +653,16 @@ defmodule ChidoriWeb.RelationsLive do
   # 名前で探す。**候補を出すだけで、図はまだ動かさない** —— 打っている途中で
   # 図が飛び回ると、どこを見ていたのか分からなくなる
   def handle_event("search", %{"q" => q}, socket) do
-    {:noreply, assign(socket, query: q, matches: search(socket.assigns.relation, q))}
+    {:noreply, assign(socket, query: q, matches: matches(socket, q))}
   end
+
+  # 探す欄に入ったら、打つ前から候補を出す（空なら順位の上から。`matches/2`）
+  def handle_event("search_open", params, socket) do
+    {:noreply, assign(socket, matches: matches(socket, params["value"] || ""))}
+  end
+
+  # 欄の外を押したか Esc で、候補だけを閉じる（打った文字は残す）
+  def handle_event("search_close", _params, socket), do: {:noreply, assign(socket, matches: [])}
 
   # 候補を選んだら、その人を真ん中に置いて寄る。
   #
@@ -887,6 +895,28 @@ defmodule ChidoriWeb.RelationsLive do
             |> Enum.map(&Map.put(&1, :rank, ranks[&1.name]))
         end
     end
+  end
+
+  @doc """
+  探す欄が空のときの候補。**いま図に出している札**（絞り込みで外したものは入れない）を、大きさの順位の上から並べる。
+  打ち始めたら `search/2` に替わり、絞り込みで外した札も探せる（名前が分かっている 1 枚を探しているので、
+  外れていることより見つかることのほうが大事）。順位は図の全部の札の中で数えたもの（札の下の順位と同じ）。
+  """
+  def suggestions(relation, assigns) do
+    hidden = MapSet.new(hidden_names(relation, assigns))
+    ranks = fame_ranks(relation)
+
+    filtered(relation, assigns).nodes
+    |> Enum.filter(&(ranks[&1.name] && not MapSet.member?(hidden, &1.name)))
+    |> Enum.sort_by(&{ranks[&1.name], &1.name})
+    |> Enum.take(@max_matches)
+    |> Enum.map(&Map.put(&1, :rank, ranks[&1.name]))
+  end
+
+  defp matches(socket, q) do
+    if String.trim(q) == "",
+      do: suggestions(socket.assigns.relation, socket.assigns),
+      else: search(socket.assigns.relation, q)
   end
 
   # 「10位」「10 位」「#10」→ 10。ほかは nil（`fold/1` を通したあとの形で読む）
