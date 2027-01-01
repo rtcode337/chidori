@@ -425,10 +425,15 @@ main.relations-page.is-app { display: flex; overflow: hidden; background: #eef0f
   0% { x: calc(var(--w) / -2); y: calc(var(--h) / -2); width: var(--w); height: var(--h); rx: calc(var(--h) * .28); opacity: .7; }
   100% { x: calc(var(--w) / -2 - var(--gap)); y: calc(var(--h) / -2 - var(--gap)); width: calc(var(--w) + 2 * var(--gap)); height: calc(var(--h) + 2 * var(--gap)); rx: calc((var(--h) + 2 * var(--gap)) * .28); opacity: 0; }
 }
-/* 動きを減らす設定の端末では、広がる途中の枠を 1 つ置いたままにする */
+/* 動きを減らす設定の端末では、広げずに、札のすぐ外の枠 1 つをゆっくり明滅させる（枠を止めたままに
+   すると、止まっている図に紛れて気づけない。濃さだけの変化なら、動きを減らす設定の意図に反しない） */
 @media (prefers-reduced-motion: reduce) {
   .focus-ripple rect { animation: none; }
-  .focus-ripple rect:first-child { --out: .4; opacity: .9; }
+  .focus-ripple rect:first-child { --out: .4; animation: focus-fade 2.8s ease-in-out infinite; }
+}
+@keyframes focus-fade {
+  0%, 100% { opacity: .15; }
+  50% { opacity: .9; }
 }
 
 /* 操作の口。図の上に重ねる（図の外に置くと、全画面のときに一緒に出せない） */
