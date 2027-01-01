@@ -1803,6 +1803,11 @@ defmodule ChidoriWeb.RelationsLiveTest do
   describe "探して寄る" do
     alias ChidoriWeb.RelationsLive
 
+    # ほかのテストが読ませた図（1 人だけの図など）が残っていると、実行順で結果が変わる
+    setup do
+      restart_relations()
+    end
+
     test "選んだ人と繋がっている相手は、小さくても描く" do
       # 周りの関連図を読むために寄っているので、小さいという理由で消えては用をなさない
       focus = %{id: "a", x: 10, y: 10, radius: 1, kind: :artist}
