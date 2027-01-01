@@ -765,9 +765,46 @@ defmodule Chidori.Relations.Films do
 
   # 絵を探させる 1 回に名指しする上限（Chiezo の割り込みの名指しの上限）
   @image_titles 50
+  # 探して見つからなかった作品を、もう一度探させるまでの日数
+  @image_recheck_days 90
+
+  @doc "絵を探させる 1 回に名指しする上限。"
+  def image_batch, do: @image_titles
 
   @doc """
-  **名指しした作品に絵を探させます**（見た映画のページの「絵を探してもらう」。割り込み 1 回で、
+  映画の図の札のうち、**絵の無い作品**を知名度の高い順に分けます。
+  `%{ask: 探させる作品名, waiting: 数, searched: 数}`。
+
+    * `ask` —— 絵の手掛かりが無い作品。記事の画像が Wikimedia のもので、写しも無い作品もここに入る
+      （ポスターでないことが多く、取れないものは取れないまま）
+    * `waiting` —— 絵の URL は見つかっていて、Chiezo が縮めた写しを作るのを待っている作品（探させない）
+    * `searched` —— 最近探して見つからなかった作品（`extra.image_checked`。#{@image_recheck_days} 日は探させない）
+  """
+  def imageless(nodes, today) do
+    bare = Enum.reject(nodes, &(is_binary(&1[:thumb]) or is_binary(&1[:face])))
+    {waiting, rest} = Enum.split_with(bare, &poster_url?(&1[:image]))
+
+    {searched, ask} =
+      Enum.split_with(rest, fn node ->
+        match?(%Date{}, node[:image_checked]) and
+          Date.diff(today, node.image_checked) < @image_recheck_days
+      end)
+
+    %{
+      ask: ask |> Enum.sort_by(&(&1[:views] || 0), :desc) |> Enum.map(& &1.name),
+      waiting: length(waiting),
+      searched: length(searched)
+    }
+  end
+
+  @doc "AI が見つけた絵の URL か（名簿が運ぶ Wikimedia の記事の画像は、ポスターでないことが多いので数えない）。"
+  def poster_url?(url) when is_binary(url),
+    do: not String.starts_with?(url, "https://upload.wikimedia.org/")
+
+  def poster_url?(_url), do: false
+
+  @doc """
+  **名指しした作品に絵を探させます**（見た映画のページと収集の画面の「絵を探してもらう」。割り込み 1 回で、
   押した人の 1 回なので止めている収集でも走る）。Wikipedia にはポスターがほとんど無いので、
   AI に公式サイトや映画の情報サイトのポスターの URL を探させ、Chiezo が縮めて持つ（`thumbs`）。
   `{:ok, 名指しした数}` / `{:error, 理由}`。
@@ -806,7 +843,9 @@ defmodule Chidori.Relations.Films do
 
     - image は**画像そのものの URL**（ページの URL ではなく）。公式サイトのページの og:image、
       無ければ配給会社や映画の情報サイトの作品ページのもの。Wikipedia の記事に絵があればそれでも構いません。
-      **確かめられなければ入れないでください**（その作品は返さなくて構いません）
+      **確かめられなければ image は入れないでください**
+    - **探しても見つからなかった作品は、extra に `"image_checked": "#{Chidori.Jst.today()}"` を入れて返してください**
+      （同じ作品を続けて探さないための印です）。時間切れなどで探していない作品は返さないでください
     - **title と tags は上のまま、tags は全部返してください** —— 返した tags がそのまま
       付け替わります（1 つでも落とすと、監督・主演・公開年・国・ジャンルが消えます）
     - **body は返さないでください**（本文は今のまま残ります）

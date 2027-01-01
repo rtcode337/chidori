@@ -98,8 +98,16 @@ defmodule ChidoriWeb.SeenFilms do
       case catalog_doc(base, title) do
         %{"title" => catalog_title} = doc ->
           case thumb_in({:ok, doc}) do
-            nil -> {title, {:missing, catalog_title}}
-            path -> {title, {:thumb, path}}
+            # 絵の URL が見つかっている作品は、Chiezo が写しを作るのを待つ（探させない）
+            nil ->
+              {title,
+               if(Films.poster_url?(doc["extra"]["image"]),
+                 do: :none,
+                 else: {:missing, catalog_title}
+               )}
+
+            path ->
+              {title, {:thumb, path}}
           end
 
         _none ->

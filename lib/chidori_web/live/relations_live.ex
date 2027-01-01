@@ -127,6 +127,9 @@ defmodule ChidoriWeb.RelationsLive do
        carry_pending: nil,
        # 「いま頼む」の結果の一言
        carry_message: nil,
+       # 絵を探すよう頼んだ結果の一言と、この画面で頼み終えたか（映画の図）
+       images_message: nil,
+       images_asked: false,
        mark_saved: nil,
        # 巡回ごとに選んだ相手。**サーバー側で覚える** —— 覚えないと、図が届いた
        # 拍子にフォームが描き直されて、選んだところが元の値に戻る（選んだつもりで
@@ -245,6 +248,8 @@ defmodule ChidoriWeb.RelationsLive do
         mark_saved: nil,
         carry_pending: nil,
         carry_message: nil,
+        images_message: nil,
+        images_asked: false,
         # 図を切り替えたら設定は読み直す（別の収集のもの）
         settings_open: false,
         settings: nil,
@@ -681,6 +686,31 @@ defmodule ChidoriWeb.RelationsLive do
     {:noreply, start_carry(socket, &FilmCarry.carry_batch_now/0)}
   end
 
+  # 絵の無い作品の絵を、知名度の高い順に 1 回ぶん探させる（映画の図。AI を 1 回使う。重ねて押しても 1 本）
+  def handle_event("fill_images", _params, %{assigns: %{view: "films"}} = socket) do
+    pid = self()
+    titles = Enum.take(imageless(socket.assigns.relation).ask, Films.image_batch())
+
+    case {titles, Chidori.Chiezo.base_url()} do
+      {[], _base} ->
+        {:noreply, socket}
+
+      {_titles, nil} ->
+        reason = relation_reason(:chiezo_not_configured)
+        {:noreply, assign(socket, images_message: "頼めませんでした: " <> reason)}
+
+      {titles, base} ->
+        # 鍵は見た映画のページの「絵を探してもらう」と同じ（同じ収集への同じ頼みごと）
+        started =
+          Chidori.SingleFlight.start({:film_images}, fn ->
+            send(pid, {:images_asked, Films.fill_images(base, titles)})
+          end)
+
+        message = if match?({:ok, _}, started), do: "頼んでいます…", else: "いま頼んでいる最中です。"
+        {:noreply, assign(socket, images_message: message)}
+    end
+  end
+
   # 1 作品だけ頼む（時計が頼むのをやめた作品を頼み直す。見た記録は付けない）
   def handle_event("carry_one", %{"title" => title}, socket) when title != "" do
     {:noreply, start_carry(socket, fn -> FilmCarry.carry_now([title]) end)}
@@ -1035,6 +1065,18 @@ defmodule ChidoriWeb.RelationsLive do
     # 一覧は頼んだ後では古いので畳む（もう一度押せば読み直す）
     {:noreply, socket |> assign(carry_message: message, carry_pending: nil) |> load_carry()}
   end
+
+  def handle_info({:images_asked, {:ok, count}}, socket) do
+    # 取り込みが終わるまで数は変わらないので、口を引っ込める（続けて押すと同じ作品を頼み直す）
+    {:noreply,
+     assign(socket,
+       images_asked: true,
+       images_message: "#{count} 本の絵を探すよう頼みました（Chiezo が取り込んだあと、図を開き直すと出ます）。"
+     )}
+  end
+
+  def handle_info({:images_asked, {:error, reason}}, socket),
+    do: {:noreply, assign(socket, images_message: "頼めませんでした: " <> relation_reason(reason))}
 
   def handle_info({:carry_pending, result}, socket) do
     pending =
@@ -1459,6 +1501,9 @@ defmodule ChidoriWeb.RelationsLive do
   # 見た記録の置き場の種類。**映画の図は最新情報の映画と同じ置き場**（`Films.mark_view/0`）
   defp mark_view("films"), do: Films.mark_view()
   defp mark_view(view), do: view
+
+  @doc "映画の図の、絵の無い作品（`Films.imageless/2`）。"
+  def imageless(relation), do: Films.imageless(relation[:nodes] || [], Jst.today())
 
   defp start_carry(socket, fun) do
     pid = self()

@@ -842,6 +842,25 @@
             <% end %>
           </div>
         </section>
+        <%!-- 絵の無い作品に絵を探させる口（映画の図だけ。AI を 1 回使う） --%>
+        <section :if={@view == "films"} id="film-images" class="settings-block seen-mark">
+          <% bare = imageless(@relation) %>
+          <p class="seen-mark-title">作品の絵</p>
+          <p class="muted-note">
+            絵の無い作品 {length(bare.ask)} 本。ほかに、絵は見つかっていて Chiezo が縮めた写しを作るのを待っている作品が {bare.waiting} 本（次に収集が走ったときに付きます）、最近探して見つからなかった作品が {bare.searched} 本あります。
+          </p>
+          <p>
+            <button
+              :if={bare.ask != [] and not @images_asked}
+              type="button"
+              phx-click="fill_images"
+              data-confirm={"知名度の高い順に #{min(length(bare.ask), Films.image_batch())} 本の絵を探すよう頼みます（AI を 1 回使います）。よろしいですか？"}
+            >
+              知名度の高い {min(length(bare.ask), Films.image_batch())} 本の絵を探してもらう
+            </button>
+            <span :if={@images_message} class="muted-note" aria-live="polite">{@images_message}</span>
+          </p>
+        </section>
         <p class="muted-note origin-note">{origin_note(@view)}</p>
         <p :if={trouble_message(@relation)} class="warn-note" aria-live="polite">
           {trouble_message(@relation)}

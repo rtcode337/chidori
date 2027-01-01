@@ -932,6 +932,9 @@ defmodule Chidori.Relations.Graph do
           # Chiezo が縮めて持っている絵（`/thumbs/…`。映画の図は整理の回に探させたポスター）。
           # あれば記事の画像より先に使う（`Chidori.Relations` の `with_faces`）
           thumb: thumb_in(doc),
+          # 絵を探したが見つからなかった日（映画の図。絵を探す回に AI が書く `extra.image_checked`。
+          # 同じ作品を続けて探させないために見る `Films.imageless/2`）
+          image_checked: image_checked_in(doc),
           # 上映時間（分。映画の図。整理の回に AI が書く `extra.runtime_minutes`）
           runtime: runtime_in(doc),
           # 映画としての話題度（1〜10。映画の図。整理の回に AI が書く `extra.fame_level`。
@@ -1008,6 +1011,15 @@ defmodule Chidori.Relations.Graph do
     do: Chidori.Chiezo.thumb_path(thumb)
 
   defp thumb_in(_doc), do: nil
+
+  defp image_checked_in(%{"extra" => %{"image_checked" => day}}) when is_binary(day) do
+    case Date.from_iso8601(day) do
+      {:ok, date} -> date
+      _unreadable -> nil
+    end
+  end
+
+  defp image_checked_in(_doc), do: nil
 
   defp runtime_in(%{"extra" => %{"runtime_minutes" => minutes}})
        when is_integer(minutes) and minutes > 0,

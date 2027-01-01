@@ -736,4 +736,27 @@ defmodule Chidori.Relations.FilmsTest do
       assert Films.survey_prompt() =~ "記録:"
     end
   end
+
+  describe "imageless/2" do
+    test "絵の手掛かりが無い作品だけを、知名度の高い順に探させる" do
+      today = ~D[2027-01-01]
+      wiki = "https://upload.wikimedia.org/wikipedia/ja/1/12/A.jpg"
+
+      nodes = [
+        %{name: "低い", views: 10},
+        %{name: "写しあり", views: 900, thumb: "/thumbs/a.webp"},
+        %{name: "顔の写しあり", views: 900, image: wiki, face: "/faces/1"},
+        %{name: "待ち", views: 800, image: "https://example.com/a.jpg"},
+        %{name: "記事の画像だけ", views: 700, image: wiki},
+        %{name: "最近探した", views: 600, image_checked: ~D[2026-12-01]},
+        %{name: "前に探した", views: 500, image_checked: ~D[2026-09-01]}
+      ]
+
+      assert Films.imageless(nodes, today) == %{
+               ask: ["記事の画像だけ", "前に探した", "低い"],
+               waiting: 1,
+               searched: 1
+             }
+    end
+  end
 end

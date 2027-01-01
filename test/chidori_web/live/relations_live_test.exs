@@ -113,6 +113,27 @@ defmodule ChidoriWeb.RelationsLiveTest do
     assert html =~ ~s(href="/relations?view=films")
   end
 
+  test "映画の収集の画面に、絵の無い作品の絵を探してもらう口を出す", %{conn: conn} do
+    {:ok, live, html} = live(conn, ~p"/collect/relations?view=films")
+    assert html =~ ~s(id="film-images")
+
+    # 頼めたら口を引っ込める（取り込みが終わるまで数は変わらない）
+    send(live.pid, {:images_asked, {:ok, 50}})
+    html = render(live)
+    assert html =~ "50 本の絵を探すよう頼みました"
+    refute html =~ ~s(phx-click="fill_images")
+
+    # 頼めなかったときは理由を出す
+    send(live.pid, {:images_asked, {:error, :chiezo_not_configured}})
+    assert render(live) =~ "頼めませんでした"
+
+    # 図を見る画面とほかの図には出さない
+    {:ok, _live, html} = live(conn, ~p"/relations?view=films")
+    refute html =~ ~s(id="film-images")
+    {:ok, _live, html} = live(conn, ~p"/collect/relations?view=people")
+    refute html =~ ~s(id="film-images")
+  end
+
   test "探すときは大文字と小文字、全角と半角を区別しない" do
     assert RelationsLive.fold("ＳＴＡＲ Ｗａｒｓ") == RelationsLive.fold("star wars")
     assert String.contains?(RelationsLive.fold("スター・ウォーズ STAR WARS"), RelationsLive.fold("Star"))
