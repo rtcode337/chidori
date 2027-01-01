@@ -414,15 +414,22 @@ main.relations-page.is-app { display: flex; overflow: hidden; background: #eef0f
    一目で分かる必要がある */
 .relation-node.focused rect { fill: #efecff; stroke: #4338a8; stroke-width: 3; filter: drop-shadow(0 0 8px rgba(67, 56, 168, .55)); }
 .relation-node.focused .node-name { fill: #2f2782; }
-/* 探して選んだ人の目印。**札だけでは足りない** —— 図が密なので、色の違いは
-   周りに紛れる。輪が広がって縮む動きは、止まっている図の中で確実に目に入る */
-.relation-node.focused .focus-ring { fill: none; stroke: #4338a8; stroke-width: 2; opacity: .9; transform-box: fill-box; transform-origin: center; animation: focus-pulse 1.6s ease-out infinite; }
-@keyframes focus-pulse {
-  0% { transform: scale(1); opacity: .85; }
-  70% { transform: scale(1.9); opacity: 0; }
-  100% { transform: scale(1.9); opacity: 0; }
+/* 探して選んだ札の目印。図が密で色の違いは周りに紛れるので、札と同じ丸角の四角を 2 つ、間を置いて
+   外へ広げる。動きで気づけるので、細く薄く、札のすぐ外までにとどめる。四辺とも同じ幅（--gap）だけ外へ出す —— 引き伸ばす（scale）と、横長の札では横ばかり
+   広がって角の丸みも崩れる。札の大きさ（--w・--h）はサーバーが、広がり（--gap）は画面の側が決める。
+   線の太さは画面の px で決める（引いて見ていると、図の単位では髪の毛ほどになる） */
+.focus-ripple { --gap: 10px; pointer-events: none; }
+.focus-ripple rect { --out: 0; x: calc(var(--w) / -2 - var(--gap) * var(--out)); y: calc(var(--h) / -2 - var(--gap) * var(--out)); width: calc(var(--w) + 2 * var(--gap) * var(--out)); height: calc(var(--h) + 2 * var(--gap) * var(--out)); rx: calc((var(--h) + 2 * var(--gap) * var(--out)) * .28); fill: none; stroke: #4338a8; stroke-width: 1.5px; vector-effect: non-scaling-stroke; opacity: 0; animation: focus-ripple 2.8s ease-out infinite; }
+.focus-ripple rect:nth-child(2) { animation-delay: 1.4s; }
+@keyframes focus-ripple {
+  0% { x: calc(var(--w) / -2); y: calc(var(--h) / -2); width: var(--w); height: var(--h); rx: calc(var(--h) * .28); opacity: .7; }
+  100% { x: calc(var(--w) / -2 - var(--gap)); y: calc(var(--h) / -2 - var(--gap)); width: calc(var(--w) + 2 * var(--gap)); height: calc(var(--h) + 2 * var(--gap)); rx: calc((var(--h) + 2 * var(--gap)) * .28); opacity: 0; }
 }
-@media (prefers-reduced-motion: reduce) { .relation-node.focused .focus-ring { animation: none; opacity: .8; } }
+/* 動きを減らす設定の端末では、広がる途中の枠を 1 つ置いたままにする */
+@media (prefers-reduced-motion: reduce) {
+  .focus-ripple rect { animation: none; }
+  .focus-ripple rect:first-child { --out: .4; opacity: .9; }
+}
 
 /* 操作の口。図の上に重ねる（図の外に置くと、全画面のときに一緒に出せない） */
 .relation-tools { position: relative; z-index: 2; display: flex; gap: .35rem; margin-left: auto; }

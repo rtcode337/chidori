@@ -299,6 +299,20 @@
           <% drawn = drawn_nodes(shown, @viewport, pick || @focus) %>
           <%!-- 札の大きさの順位（図の全部の札の中で。詳細の「知名度」と同じ数え方）。年の行に添える --%>
           <% ranks = fame_ranks(@relation) %>
+          <%!-- 探して選んだ札の目印。札の色だけでは周りに紛れるので、札から波紋を広げる。
+             線や札より先に描いて、どれにも重ねない（周りの札の裏を通る）。広がりは画面の px で
+             決める（`relation_map.js` の `sizeRipple`。引いて見ていると札が小さく、札に合わせた
+             広がりでは見えない） --%>
+          <g
+            :for={node <- List.wrap(ripple_node(drawn, @focus, pick))}
+            id={"focus-ripple-#{:erlang.phash2(node.id)}"}
+            class="focus-ripple"
+            transform={"translate(#{node.x}, #{node.y})"}
+            data-focus-ripple
+            style={"--w: #{label_width_of(node)}px; --h: #{label_height_of(node)}px"}
+          >
+            <rect :for={_ <- 1..2} />
+          </g>
           <%= for edge <- edge_lines(shown, drawn) do %>
             <line
               x1={edge.x1}
@@ -363,17 +377,6 @@
               phx-click="show_node"
               phx-value-name={node.name}
             >
-              <%!-- 探して選んだ人の目印。**札の色だけでは周りに紛れる**ので、
-                 広がって消える輪を重ねる（動きは止まっている図の中で目に入る） --%>
-              <rect
-                :if={node.id == @focus}
-                class="focus-ring"
-                x={-label_width_of(node) / 2}
-                y={-label_height_of(node) / 2}
-                width={label_width_of(node)}
-                height={label_height_of(node)}
-                rx={label_height_of(node) * 0.28}
-              />
               <%!-- **丸ではなく札にする。** 円は角へ行くほど内側が痩せるので、
                  横に長い名前を入れるには不釣り合いに大きな円が要り、そうしないと
                  名前が外へはみ出す。四角なら名前の幅どおりに広げられる --%>

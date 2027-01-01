@@ -1863,6 +1863,31 @@ defmodule ChidoriWeb.RelationsLiveTest do
       assert r == RelationsLive.radius_of(node)
     end
 
+    test "探して選んだ札から波紋を広げる。別の札を押している間は出さず、前に押した札は忘れる", %{conn: conn} do
+      {:ok, live, _html} = live(conn, ~p"/relations?view=painters")
+      [one, other | _] = Chidori.Relations.current("painters").nodes
+      # 読み込み前の見本の図は描かないので、読めた図として届ける
+      relation = Map.put(Chidori.Relations.current("painters"), :sample?, false)
+      send(live.pid, {:relation_updated, relation})
+      refute has_element?(live, "[data-focus-ripple]")
+
+      render_hook(live, "show_node", %{"name" => other.name})
+      assert has_element?(live, ".relation-canvas.has-pick")
+
+      render_hook(live, "focus", %{"name" => one.name})
+      assert has_element?(live, "[data-focus-ripple] rect")
+      refute has_element?(live, ".relation-canvas.has-pick")
+
+      render_hook(live, "show_node", %{"name" => other.name})
+      refute has_element?(live, "[data-focus-ripple]")
+
+      render_hook(live, "unpick", %{})
+      assert has_element?(live, "[data-focus-ripple]")
+
+      render_hook(live, "clear_search", %{})
+      refute has_element?(live, "[data-focus-ripple]")
+    end
+
     test "名指しで開いた名前の札が無ければ、名前で探した形にする（主演の詳細の「芸能人の図で探す」）", %{
       conn: conn
     } do

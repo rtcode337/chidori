@@ -1,11 +1,12 @@
 // 関連図の操作。**共通の仕組み**（`./pan_zoom`）に、この図だけの事情を足したものです。
 //
-// 足しているのは 8 つ ——
+// 足しているのは 9 つ ——
 //
 //   ・年代と地域の札を画面の端に留める（図と一緒に流すと、少し引きずっただけで
 //     年表が画面の外へ出て、いま何時代を見ているのか読めなくなる）
 //   ・見ている範囲をサーバーへ知らせる（**サーバーはそこだけを描く**）
 //   ・探して選んだ人を真ん中に置く（倍率は変えない）
+//   ・探して選んだ札の波紋を、拡大率に関わらず同じ幅だけ広げる
 //   ・札を目立たせている間に余白を押したら、目立たせるのをやめる
 //   ・札のすぐ近くの押し込みは、線より札を押したことにする
 //   ・地域の札は下端に留め、図の上下は道具の段と地域の札のぶん空ける（`insets`）
@@ -22,6 +23,9 @@ const BAR_GAP = 6
 
 // 帯の名前（「日本」と本数の 2 行）が取る高さ（px）。図の下にこのぶん空ける
 const LABEL_BAND = 2 * LABEL_PX + 6
+
+// 探して選んだ札から広がる波紋が、札の縁からどこまで外へ出るか（画面の px）
+const RIPPLE_PX = 18
 
 // 見ている範囲を知らせるまでの落ち着き待ち（ミリ秒）。引きずっている最中に
 // 毎フレーム送ると、往復のたびに描き直しが挟まってかえって固まる
@@ -113,6 +117,7 @@ export default panZoom({
 
   painted() {
     this.pinLabels()
+    this.sizeRipple()
     this.report()
   },
 
@@ -209,6 +214,14 @@ export default panZoom({
       top.setAttribute("transform", `translate(0, ${view.y + baseline / view.ppu})`)
       top.style.fontSize = `${LABEL_PX / view.ppu}px`
     }
+  },
+
+  // 波紋の広がりを画面の px で決める。札に合わせた広がりだと、引いて見ているときに札ごと小さくなって
+  // 見えない
+  sizeRipple() {
+    const ripple = this.svg && this.svg.querySelector("[data-focus-ripple]")
+    if (!ripple || !this.view || !(this.view.ppu > 0)) { return }
+    ripple.style.setProperty("--gap", `${RIPPLE_PX / this.view.ppu}px`)
   },
 
   // いま見ている範囲を図の座標で知らせる。**サーバーはここだけを描く。**

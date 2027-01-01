@@ -851,7 +851,15 @@ defmodule ChidoriWeb.RelationsLive do
         socket
 
       node ->
-        socket = assign(socket, focus: node.id, query: name, matches: [])
+        # 前に押して目立たせていた札や線は忘れる（残すと、探した札のほうが沈んで描かれる）
+        socket =
+          assign(socket,
+            focus: node.id,
+            query: name,
+            matches: [],
+            picked: nil,
+            picked_edge: nil
+          )
 
         # **寄せる先は、いま描いている図の上の位置**（絞り込みで置き直していれば、もとの位置と違う。
         # 見た作品を隠していても、選んだ作品は出す `revealed_names/2`）
@@ -1837,6 +1845,16 @@ defmodule ChidoriWeb.RelationsLive do
       {must, rest} = Enum.split_with(nodes, &MapSet.member?(kept, &1.id))
       must ++ Enum.take(rest, max(@max_drawn - length(must), 0))
     end)
+  end
+
+  @doc """
+  波紋を広げる札（探して選んだ札）。無ければ nil。別の札や線を押して目立たせている間は出しません
+  （目が波紋のほうへ行き、いま押した札を見失う）。
+  """
+  def ripple_node(_nodes, nil, _pick), do: nil
+
+  def ripple_node(nodes, focus, pick) do
+    if pick == nil or pick.id == focus, do: Enum.find(nodes, &(&1.id == focus))
   end
 
   @doc """
