@@ -1,7 +1,8 @@
 // 関連図の操作。**共通の仕組み**（`./pan_zoom`）に、この図だけの事情を足したものです。
 //
-// 足しているのは 9 つ ——
+// 足しているのは 10 こ ——
 //
+//   ・寄っても札を大きくしない（札の倍率の元になる値を図に置く）
 //   ・年代と地域の札を画面の端に留める（図と一緒に流すと、少し引きずっただけで
 //     年表が画面の外へ出て、いま何時代を見ているのか読めなくなる）
 //   ・見ている範囲をサーバーへ知らせる（**サーバーはそこだけを描く**）
@@ -26,6 +27,9 @@ const LABEL_BAND = 2 * LABEL_PX + 6
 
 // 探して選んだ札から広がる波紋が、札の縁からどこまで外へ出るか（画面の px）
 const RIPPLE_PX = 18
+
+// 寄ったときに、小さい札の名前をこの大きさ（px）までは育てる（サーバーの `@min_name_px`・CSS の式と揃える）
+const MIN_NAME_PX = 12
 
 // 見ている範囲を知らせるまでの落ち着き待ち（ミリ秒）。引きずっている最中に
 // 毎フレーム送ると、往復のたびに描き直しが挟まってかえって固まる
@@ -116,6 +120,7 @@ export default panZoom({
   },
 
   painted() {
+    this.sizeNodes()
     this.pinLabels()
     this.sizeRipple()
     this.report()
@@ -213,15 +218,43 @@ export default panZoom({
       const baseline = view.h * view.ppu - LABEL_INSET - LABEL_PX * 1.4
       top.setAttribute("transform", `translate(0, ${view.y + baseline / view.ppu})`)
       top.style.fontSize = `${LABEL_PX / view.ppu}px`
+      // 帯の名前は、帯の見えている部分の真ん中に置く。寄ると帯の真ん中が画面の外へ出て、
+      // いま見ている列がどの国か読めなくなる。見えていない帯の名前は出さない
+      const left = view.x
+      const right = view.x + view.w
+      for (const text of top.querySelectorAll("text[data-left]")) {
+        const from = Math.max(parseFloat(text.dataset.left), left)
+        const to = Math.min(parseFloat(text.dataset.right), right)
+        const x = String((from + to) / 2)
+        text.style.display = to > from ? "" : "none"
+        text.setAttribute("x", x)
+        for (const span of text.querySelectorAll("tspan")) { span.setAttribute("x", x) }
+      }
     }
   },
 
+  // **寄っても札は大きくしない。** 札の倍率は CSS が図の `--zoom`（全体から何倍に寄ったか）と `--ppu`
+  // （図の 1 単位が画面の何 px か）から出す（`.relation-node` の transform。サーバーの `node_scale/2` と
+  // 同じ式）。ここで置けば、サーバーが描き直すのを待たずに、寄った瞬間から大きさが保たれる
+  sizeNodes() {
+    if (!this.svg || !this.view || !(this.view.ppu > 0)) { return }
+    this.svg.style.setProperty("--zoom", String(this.zoom()))
+    this.svg.style.setProperty("--ppu", String(this.view.ppu))
+  },
+
+  // 札を描く倍率（CSS の式の写し。波紋の広がりを割り戻すのに使う）
+  nodeScale(font) {
+    const ppu = this.view.ppu
+    return Math.min(1, Math.max(1 / this.zoom(), MIN_NAME_PX / (Math.max(font, 0.1) * ppu)))
+  },
+
   // 波紋の広がりを画面の px で決める。札に合わせた広がりだと、引いて見ているときに札ごと小さくなって
-  // 見えない
+  // 見えない。波紋も札と同じ倍率で描くので、そのぶん割り戻す
   sizeRipple() {
     const ripple = this.svg && this.svg.querySelector("[data-focus-ripple]")
     if (!ripple || !this.view || !(this.view.ppu > 0)) { return }
-    ripple.style.setProperty("--gap", `${RIPPLE_PX / this.view.ppu}px`)
+    const font = parseFloat(ripple.style.getPropertyValue("--font")) || MIN_NAME_PX
+    ripple.style.setProperty("--gap", `${RIPPLE_PX / this.view.ppu / this.nodeScale(font)}px`)
   },
 
   // いま見ている範囲を図の座標で知らせる。**サーバーはここだけを描く。**
@@ -230,7 +263,7 @@ export default panZoom({
     if (!view) { return }
     clearTimeout(this.reportTimer)
     this.reportTimer = setTimeout(() => {
-      this.pushEvent("viewport", {x: view.x, y: view.y, w: view.w, h: view.h, ppu: view.ppu})
+      this.pushEvent("viewport", {x: view.x, y: view.y, w: view.w, h: view.h, ppu: view.ppu, zoom: this.zoom()})
     }, REPORT_DELAY)
   },
 })

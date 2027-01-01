@@ -453,28 +453,33 @@ main.relations-page.is-app { display: flex; overflow: hidden; background: #eef0f
 /* 様式の枠。**薄く敷く** —— 主役は丸と線なので、囲いが目立つと図が読みにくくなる。
    1 人が複数の様式に属していると枠は重なるので、塗りは重ねても濃くなりすぎない
    薄さにしてある（重なったところが少し濃くなり、二重に属していると分かる） */
-.relation-edge { stroke: #b6bdd2; stroke-width: 2; }
+/* 線と線の名前も、寄って太く大きくしない（札と同じく `--zoom` で割り戻す） */
+.relation-edge { stroke: #b6bdd2; stroke-width: calc(2 / var(--zoom, 1)); }
 /* 芸能人の図の線の色: 夫婦は赤・家族（親子・きょうだい）は橙・同じグループは青 */
 .relation-edge.family { stroke: #e8892b; }
 .relation-edge.duo,
 .relation-edge.group { stroke: #3b7dd8; }
 /* 夫婦。芸能人の図でいちばん知りたい線なので、いちばん太く濃くする */
-.relation-edge.spouse { stroke: #e0386d; stroke-width: 3; }
+.relation-edge.spouse { stroke: #e0386d; stroke-width: calc(3 / var(--zoom, 1)); }
 /* グループの枠。色はグループの札と同じ（hue_style）。中のメンバーが読めるよう薄く */
 .relation-cluster { fill: rgb(226 232 240 / 0.45); stroke: #94a3b8; stroke-width: 1.5; }
 .node-face { clip-path: inset(0 round 18%); }
 .cluster-name { font-size: 11px; font-weight: 600; fill: #475569; }
-.relation-edge.influence { stroke: #6f69c8; stroke-width: 2.5; }
+.relation-edge.influence { stroke: #6f69c8; stroke-width: calc(2.5 / var(--zoom, 1)); }
 /* 相互リンクだけの線。何の関係かは分からないので、影響の線より薄く細く */
-.relation-edge.related { stroke: #cfd4e6; stroke-width: 1.5; }
+.relation-edge.related { stroke: #cfd4e6; stroke-width: calc(1.5 / var(--zoom, 1)); }
 /* 同じ主演の作品どうし（映画の図）。監督の線と見分けられる色に */
-.relation-edge.costar { stroke: #d38a2c; stroke-width: 2; }
+.relation-edge.costar { stroke: #d38a2c; stroke-width: calc(2 / var(--zoom, 1)); }
 /* 同じ監督の作品どうし（映画の図）。芸能人の図のグループと同じ青 */
-.relation-edge.director { stroke: #3b7dd8; stroke-width: 2; }
+.relation-edge.director { stroke: #3b7dd8; stroke-width: calc(2 / var(--zoom, 1)); }
 /* 線に添える一言（芸能人の図の「親子」「メンバー」）。**小さく置く** —— 線そのものより目立つと、図が字で埋まる。押す的の線が間に挟まるので、隣の線からは当てない */
-.edge-label { fill: #68718a; font-size: 6.5px; font-weight: 700; paint-order: stroke; stroke: #f9faff; stroke-width: 3px; }
+/* 線の名前は、寄ったら画面で 11px の字になるまでは育て、そこで止める（全体表示では元の大きさ） */
+.edge-label { fill: #68718a; font-size: min(6.5px, max(calc(6.5px / var(--zoom, 1)), calc(11px / var(--ppu, 1)))); font-weight: 700; paint-order: stroke; stroke: #f9faff; stroke-width: min(3px, max(calc(3px / var(--zoom, 1)), calc(5px / var(--ppu, 1)))); }
 /* 名前を入れる札。**丸ではなく四角** —— 円は角へ行くほど内側が痩せるので、
    横に長い名前を入れるには不釣り合いに大きな円が要り、そうしないと名前がはみ出す */
+/* **寄っても札は大きくしない**（`RelationsLive.node_scale/2` と同じ式）。全体を出したときからの倍率 `--zoom` で割り戻し、
+   名前が 12px に届かない札だけは届くまで育てる。`--zoom` と `--ppu` は relation_map.js が図に置く */
+.relation-node, .focus-ripple { transform: translate(var(--x), var(--y)) scale(min(1, max(calc(1 / var(--zoom, 1)), calc(12 / (var(--font, 12) * var(--ppu, 1)))))); }
 .relation-node rect { fill: white; stroke: #adb6cf; stroke-width: 1.5; filter: drop-shadow(0 2px 3px rgba(29, 36, 58, .12)); }
 .relation-node.group rect { fill: #eeedff; stroke: #756bd1; }
 .relation-node.artist rect { fill: #fdf5e8; stroke: #d29b58; }
@@ -575,7 +580,7 @@ main.relations-page.is-app { display: flex; overflow: hidden; background: #eef0f
 .relation-node.has-work { cursor: pointer; }
 /* 1 回押した札（トピックの網と同じ見せ方）。その札の線と線の先を立たせ、ほかは沈める */
 .relation-canvas.has-pick .relation-edge { opacity: .08; }
-.relation-canvas.has-pick .relation-edge.is-lit { opacity: 1; stroke-width: 3.5; }
+.relation-canvas.has-pick .relation-edge.is-lit { opacity: 1; stroke-width: calc(3.5 / var(--zoom, 1)); }
 .relation-canvas.has-pick .edge-label { opacity: .1; }
 .relation-canvas.has-pick .edge-label.is-lit { opacity: 1; }
 .relation-canvas.has-pick .relation-node { opacity: .25; }

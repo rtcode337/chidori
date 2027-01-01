@@ -1027,6 +1027,65 @@ defmodule ChidoriWeb.RelationsLiveTest do
       assert RelationsLive.paint_order(nodes, nil) == nodes
     end
 
+    test "探して選んだ札も上に描き、押した札があればそちらをさらに上に" do
+      # 線の先の相手は重なっても描くので、下にあると探し当てた作品が相手の裏に隠れた
+      nodes = [node("found", 0, 0, 10), node("a", 1, 0, 10), node("b", 2, 0, 10)]
+
+      assert Enum.map(RelationsLive.paint_order(nodes, nil, "found"), & &1.id) == [
+               "a",
+               "b",
+               "found"
+             ]
+
+      assert Enum.map(
+               RelationsLive.paint_order(nodes, %{id: "a", near: MapSet.new()}, "found"),
+               & &1.id
+             ) == ["b", "found", "a"]
+    end
+
+    test "寄っても札は大きくせず、空いた所に重なっていた札を出す" do
+      # 全体表示では重なって隠れる 2 枚も、寄れば札の間が空いて両方出る
+      big =
+        Map.merge(node("big", 100, 100, 30), %{label_width: 80, label_height: 20, name_size: 14})
+
+      near =
+        Map.merge(node("near", 140, 100, 20), %{label_width: 80, label_height: 20, name_size: 14})
+
+      fit = %{x: 0, y: 0, w: 400, h: 400, ppu: 1.0, zoom: 1.0}
+      zoomed = %{x: 0, y: 0, w: 400, h: 400, ppu: 4.0, zoom: 4.0}
+
+      assert Enum.map(RelationsLive.drawn_nodes(graph([big, near]), fit), & &1.id) == ["big"]
+
+      assert Enum.map(RelationsLive.drawn_nodes(graph([big, near]), zoomed), & &1.id) == [
+               "big",
+               "near"
+             ]
+
+      # 画面の上の大きさは全体表示のまま（4 倍に寄ったら 4 分の 1 に縮めて描く）
+      assert RelationsLive.node_scale(big, zoomed) == 0.25
+      assert RelationsLive.node_scale(big, fit) == 1.0
+
+      # 名前が読めない大きさの札は、12px の字になるまでは寄るのに合わせて育てる
+      tiny = Map.put(big, :name_size, 1.0)
+      assert RelationsLive.node_scale(tiny, zoomed) == 1.0
+    end
+
+    test "年の目盛りは寄るほど細かく出す" do
+      ticks =
+        for year <- 2000..2020,
+            do: %{year: year, y: (year - 2000) * 10.0, major: rem(year, 25) == 0}
+
+      assert RelationsLive.visible_ticks(ticks, nil) |> Enum.map(& &1.year) == [2000]
+      # 引いて見ている（1 年が画面で 5px）ときは 10 年刻みまで
+      fit = %{x: 0, y: 0, w: 800, h: 800, ppu: 0.5}
+      assert Enum.map(RelationsLive.visible_ticks(ticks, fit), & &1.year) == [2000, 2010, 2020]
+      # 1 年が 50px になるまで寄れば、見えている範囲の 1 年ごと
+      close = %{x: 0, y: 40, w: 100, h: 30, ppu: 5.0}
+
+      assert Enum.map(RelationsLive.visible_ticks(ticks, close), & &1.year) ==
+               Enum.to_list(2004..2007)
+    end
+
     test "見えている範囲の外は描かない" do
       far = node("far", 5_000, 5_000, 30)
       near = node("near", 100, 100, 30)
@@ -1082,6 +1141,16 @@ defmodule ChidoriWeb.RelationsLiveTest do
       # 残ったものは大きい順
       radii = Enum.map(drawn, & &1.radius)
       assert radii == Enum.sort(radii, :desc)
+    end
+
+    test "大きさが同じなら、閲覧数の多い札が場所を取る" do
+      # 上位の札は大きさが上限で揃うので、並び順で決めると 1 位が 10 位に場所を取られた
+      tenth = Map.put(node("tenth", 100, 100, 30), :views, 20_000)
+      first = Map.put(node("first", 102, 102, 30), :views, 900_000)
+      viewport = %{x: 0, y: 0, w: 400, h: 400, ppu: 1.0}
+
+      drawn = RelationsLive.drawn_nodes(graph([tenth, first]), viewport)
+      assert Enum.map(drawn, & &1.id) == ["first"]
     end
 
     test "範囲がまだ分からなければ、大きいものだけを描く" do

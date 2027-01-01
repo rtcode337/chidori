@@ -268,7 +268,9 @@
           >
             {cluster.name}
           </text>
-          <g :for={tick <- shown[:ticks] || []} class="relation-tick">
+          <%!-- 目盛りは寄るほど細かく出す（`visible_ticks/2`）--%>
+          <% ticks = visible_ticks(shown[:ticks] || [], @viewport) %>
+          <g :for={tick <- ticks} class="relation-tick">
             <line x1="70" y1={tick.y} x2={shown.width} y2={tick.y} />
           </g>
           <%!-- **年代の札だけは画面の左端に貼り付ける。** 図と一緒に流すと、少し右へ
@@ -276,7 +278,7 @@
              知りたい「いまどのあたりの時代か」が読めなくなる。
              横の位置と字の大きさは RelationMap が当て直す（縦は図と一緒に動く）--%>
           <g class="tick-labels" data-pinned-labels>
-            <text :for={tick <- shown[:ticks] || []} x="8" y={tick.y + 5}>
+            <text :for={tick <- ticks} x="8" y={tick.y + 5}>
               {tick.year}年
             </text>
           </g>
@@ -284,7 +286,15 @@
              縦の列がどの地域なのか分からなくなる（年代の札と同じ理由）。
              数は名前の下の行に置く（細い帯が並ぶと、横に続けた字が隣の帯の名前と重なる）--%>
           <g class="band-labels" data-pinned-top>
-            <text :for={band <- split_bands(shown)} x={band.x + band.width / 2} y="0">
+            <%!-- 寄って帯の真ん中が画面の外へ出ても名前が読めるよう、見えている部分の真ん中へ
+               寄せる（`relation_map.js` の `pinLabels`。帯の両端を渡す）--%>
+            <text
+              :for={band <- split_bands(shown)}
+              x={band.x + band.width / 2}
+              y="0"
+              data-left={band.x}
+              data-right={band.x + band.width}
+            >
               {band.band}
               <tspan class="band-count" x={band.x + band.width / 2} dy="1.15em">
                 {band.members}{counter_of(@view)}
@@ -309,7 +319,7 @@
             class="focus-ripple"
             transform={"translate(#{node.x}, #{node.y})"}
             data-focus-ripple
-            style={"--w: #{label_width_of(node)}px; --h: #{label_height_of(node)}px"}
+            style={"--w: #{label_width_of(node)}px; --h: #{label_height_of(node)}px; #{node_style(node)}"}
           >
             <rect :for={_ <- 1..2} />
           </g>
@@ -353,14 +363,17 @@
               {edge.label}
             </text>
           <% end %>
-          <%!-- **押した札はいちばん上に描く**（`paint_order/2`）。鎖の相手は重なっても描くので、
+          <%!-- **押した札と探して選んだ札はいちばん上に描く**（`paint_order/3`）。鎖の相手は重なっても描くので、
              下に置くと 2 回目の押し込みが重なった相手に取られ、詳細が開かなかった --%>
-          <%= for node <- paint_order(drawn, pick) do %>
+          <%= for node <- paint_order(drawn, pick, @focus) do %>
             <%!-- **どの丸も押せる。** 押すと、もとになった記事・Chiezo に入っている
                タグ・（あれば）代表作の絵を出す。押せる丸と押せない丸が混じっていると、
                押しても何も起きない丸を何度も押すことになる --%>
+            <%!-- **寄っても札は大きくしない**（`node_scale/2`）。倍率は CSS が `--zoom` と `--ppu`
+               （`relation_map.js` が図に置く）から同じ式で出すので、寄った瞬間から大きさが保たれる --%>
             <g
               transform={"translate(#{node.x}, #{node.y})"}
+              style={node_style(node)}
               class={[
                 "relation-node",
                 to_string(node.kind),

@@ -10,6 +10,8 @@
 //   stopped()    片付け
 //   insets()     図の上下に空ける高さ（px。重ねた道具・貼り付けた札にかぶらないように）
 //
+// 図ごとの側からは `zoom()`（全体を出したときから何倍に寄ったか）も読める。
+//
 // **素のホイールは横取りしません。** 図はページの中に埋まっているので、素で拡大に
 // すると、読み進めようとスクロールしただけで図が動いてページが進まなくなります。
 //
@@ -301,6 +303,8 @@ const base = {
     }
     // 全体表示の倍率を覚える（`fitFloor` の図ではこれが縮める下限になる）
     this.fitted = this.scale
+    // 「全体から何倍に寄ったか」の基準（`zoom()`）。全画面で画面いっぱいに広げたときは `fill` が置き直す
+    this.home = this.scale
 
     this.clamp()
     this.apply()
@@ -322,8 +326,14 @@ const base = {
     // 右を空ける図は、空けた幅を除いた真ん中に置く（右に重ねた道具に、最初から札がかぶらないように）
     this.tx = (box.width - this.margins(box).right - width) / 2
     this.ty = top
+    this.home = this.scale
     this.clamp()
     this.apply()
+  },
+
+  // 全体を出したとき（`fit` か `fill`）から何倍に寄ったか。1 より小さくはしない
+  zoom() {
+    return this.home > 0 ? Math.max(1, this.scale / this.home) : 1
   },
 
   reset() {

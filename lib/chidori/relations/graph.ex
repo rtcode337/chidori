@@ -657,7 +657,8 @@ defmodule Chidori.Relations.Graph do
   置くので、**人が多い年代ほど間隔が広がります**。混み合った時代ほど紙面を取る、
   という読み方になります。
 
-  刻みは、図が収める幅に合わせて 50 年か 100 年のどちらかにします。
+  目盛りは 1 年ごとに返し、図が収める幅に合わせた刻み（25・50・100 年）の年に `major` を立てます。
+  全体表示で描くのは刻みの年だけで、寄ったときに細かい年も描きます。
   """
   def ticks(nodes) do
     # **上から順に、年代が戻らないものだけ**を拾う。グループの枠はメンバーをまとめて
@@ -684,9 +685,9 @@ defmodule Chidori.Relations.Graph do
         {last, _} = List.last(dated)
         step = tick_step(last - first)
 
-        Stream.iterate(ceil_to(first, step), &(&1 + step))
-        |> Enum.take_while(&(&1 <= last))
-        |> Enum.map(&%{year: &1, y: y_at(&1, dated)})
+        # **1 年ごとに持ち、刻みの年に `major` を立てる。** 全体表示では刻みの年だけを描き、
+        # 寄ったときは画面の上で詰まらない細かい年も描く（`RelationsLive.visible_ticks/2`）
+        Enum.map(first..last, &%{year: &1, y: y_at(&1, dated), major: rem(&1, step) == 0})
     end
   end
 
@@ -705,8 +706,6 @@ defmodule Chidori.Relations.Graph do
   defp tick_step(span) when span > 400, do: 100
   defp tick_step(span) when span > 120, do: 50
   defp tick_step(_span), do: 25
-
-  defp ceil_to(year, step), do: ceil(year / step) * step
 
   defp year_of(node) do
     case node.years && Regex.run(~r/\d{3,4}/, node.years) do

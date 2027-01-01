@@ -34,6 +34,13 @@ defmodule ChidoriWeb.RelationsLive do
   # 8px と `Graph` 側の曲げ具合（`@fame_curve`）を合わせて 272 人まで落としてある
   @min_drawn_px 8.0
 
+  # 寄ったときに、小さい札の名前をこの大きさ（画面の px）までは育てる（`node_scale/2`。
+  # `assets/css/app.css` の `.relation-node` の式と揃える）
+  @min_name_px 12.0
+
+  # 年の目盛りどうしを、画面の上でこれより詰めない（px。`visible_ticks/2`）
+  @min_tick_px 44.0
+
   # 見えている範囲の外側にも少し描いておく幅（画面の幅に対する割合）。
   # 引きずった先が空白から描き起こされるのを防ぐ
   @viewport_margin 0.35
@@ -632,8 +639,14 @@ defmodule ChidoriWeb.RelationsLive do
 
   # 図が「いまどこを、どれくらいの倍率で見ているか」を知らせてくる。
   # `ppu` は図の 1 単位が画面の何 px にあたるか（拡大するほど大きくなる）。
-  def handle_event("viewport", %{"x" => x, "y" => y, "w" => w, "h" => h, "ppu" => ppu}, socket) do
-    {:noreply, assign(socket, viewport: %{x: x, y: y, w: w, h: h, ppu: ppu})}
+  def handle_event(
+        "viewport",
+        %{"x" => x, "y" => y, "w" => w, "h" => h, "ppu" => ppu} = params,
+        socket
+      ) do
+    # `zoom` は全体を出したときから何倍に寄ったか（札を画面の上で同じ大きさに保つのに使う。`node_scale/2`）
+    zoom = if is_number(params["zoom"]) and params["zoom"] > 0, do: params["zoom"], else: 1.0
+    {:noreply, assign(socket, viewport: %{x: x, y: y, w: w, h: h, ppu: ppu, zoom: zoom})}
   end
 
   def handle_event("viewport", _params, socket), do: {:noreply, socket}
@@ -1830,21 +1843,77 @@ defmodule ChidoriWeb.RelationsLive do
     end)
     # **選んだ札そのものを先頭に**、次にその相手、次に夫婦の組、あとは大きい順に。
     # **置く順がそのまま優先順**で、先に置いたものが場所を取る —— 選んだ札が小さいと、
-    # 相手の大きい札に場所を取られて、選んだ札だけが消えていた
+    # 相手の大きい札に場所を取られて、選んだ札だけが消えていた。
+    # **大きさが同じなら閲覧数（順位）の多い順。** 上位の札は大きさが上限で揃う
+    # （`Graph` の基準より上はみな最大）ので、大きさだけで並べると図の並び順で決まり、
+    # 1 位の作品が 10 位の作品に場所を取られて消えていた
     |> Enum.sort_by(fn node ->
       {node.id != focus_id, !MapSet.member?(kept, node.id), !Map.has_key?(couples, node.id),
-       -radius_of(node)}
+       -radius_of(node), -views_of(node)}
     end)
     # 重なりを見るのは総当たりなので、見る数に蓋をする（選んだ札とその相手は数えずに残す）
     |> then(fn nodes ->
       {must, rest} = Enum.split_with(nodes, &MapSet.member?(kept, &1.id))
       must ++ Enum.take(rest, @max_drawn * 4)
     end)
+    # **札は画面の上で同じ大きさに保つ**（`node_scale/2`）ので、重なりも縮めた大きさで見る。
+    # 寄るほど札どうしの間が空き、重なって隠れていた札が出てくる
+    |> Enum.map(&Map.put(&1, :scale, node_scale(&1, viewport)))
     |> without_overlap(kept)
     |> then(fn nodes ->
       {must, rest} = Enum.split_with(nodes, &MapSet.member?(kept, &1.id))
       must ++ Enum.take(rest, max(@max_drawn - length(must), 0))
     end)
+  end
+
+  @doc """
+  札を描く倍率（1 以下）。**寄っても札は大きくしない** —— 全体を出したときの画面の上の大きさを保ち
+  （全体から何倍に寄ったか `zoom` で割り戻す）、寄って空いた所に、重なって隠れていた札を出す。
+  ただし、全体表示で名前が読めない大きさの札は、画面の上で `@min_name_px` の字になるまでは
+  寄るのに合わせて大きくする（小さいまま留めると、寄っても読めない）。
+  `assets/css/app.css` の `.relation-node` の `transform` が同じ式で描く。範囲がまだ分からなければ 1。
+  """
+  def node_scale(node, %{ppu: ppu} = viewport) when is_number(ppu) and ppu > 0 do
+    zoom = max(viewport[:zoom] || 1.0, 1.0)
+    font = max(name_size_of(node) * 1.0, 0.1)
+    Float.round(min(1.0, max(1.0 / zoom, @min_name_px / (font * ppu))), 4)
+  end
+
+  def node_scale(_node, _viewport), do: 1.0
+
+  @doc "札の置き場所と名前の字の大きさ（CSS の倍率の式が使う。`.relation-node` の `transform`）。"
+  def node_style(node), do: "--x: #{node.x}px; --y: #{node.y}px; --font: #{name_size_of(node)}"
+
+  @doc """
+  いま描く年の目盛り。目盛りは 1 年ごとに持っている（`Graph.ticks/1`）ので、**画面の上で
+  `@min_tick_px` より詰まらないものだけ**を、区切りのよい年から選ぶ（刻みの大きい年 → 100 年 → 50 年
+  → 10 年 → 5 年 → 1 年）。全体表示では大きな刻みだけが、寄るほど細かい刻みが出る —— 刻みを
+  決め打ちにしていた頃は、数年ぶんまで寄ると目盛りが 1 本も画面に無く、何年の作品か読めなかった。
+  範囲がまだ分からなければ大きな刻みだけ。
+  """
+  def visible_ticks(ticks, %{ppu: ppu, y: top, h: h}) when is_number(ppu) and ppu > 0 do
+    gap = @min_tick_px / ppu
+
+    ticks
+    |> Enum.filter(&(&1.y >= top - gap and &1.y <= top + h + gap))
+    |> Enum.sort_by(&{tick_rank(&1), &1.year})
+    |> Enum.reduce([], fn tick, kept ->
+      if Enum.any?(kept, &(abs(&1.y - tick.y) < gap)), do: kept, else: [tick | kept]
+    end)
+    |> Enum.sort_by(& &1.y)
+  end
+
+  def visible_ticks(ticks, _viewport), do: Enum.filter(ticks, &Map.get(&1, :major, true))
+
+  defp tick_rank(tick) do
+    cond do
+      Map.get(tick, :major, true) -> 0
+      rem(tick.year, 100) == 0 -> 1
+      rem(tick.year, 50) == 0 -> 2
+      rem(tick.year, 10) == 0 -> 3
+      rem(tick.year, 5) == 0 -> 4
+      true -> 5
+    end
   end
 
   @doc """
@@ -1858,17 +1927,26 @@ defmodule ChidoriWeb.RelationsLive do
   end
 
   @doc """
-  札を描く順。**押した札（`pick`）をいちばん後ろ = いちばん上に**描きます。`drawn_nodes/3` は押した札を
+  札を描く順。**押した札（`pick`）をいちばん後ろ = いちばん上に**、探して選んだ札（`focus`）をその下に描きます。`drawn_nodes/3` は押した札を
   先頭に置く（置く順が場所を取る順なので）が、SVG は後に描いたものが上に重なる。押した札の鎖の相手は
   重なっても描くので、押した札が下にあると、2 回目の押し込みが上に重なった相手に取られて詳細が開かなかった
   （引いて見ているスマホで起きやすい）。
   """
-  def paint_order(nodes, %{id: id}) do
-    {picked, rest} = Enum.split_with(nodes, &(&1.id == id))
-    rest ++ picked
-  end
+  def paint_order(nodes, pick, focus \\ nil)
 
-  def paint_order(nodes, _pick), do: nodes
+  def paint_order(nodes, %{id: id}, focus) when not is_nil(id),
+    do: nodes |> lift(focus) |> lift(id)
+
+  # **探して選んだ札（`focus`）も上に描く。** 線の先の相手は重なっても描くので、下にあると
+  # 探し当てた作品が相手の札の裏に隠れて見つけられなかった。押した札があればそちらをさらに上に
+  def paint_order(nodes, _pick, focus), do: lift(nodes, focus)
+
+  defp lift(nodes, nil), do: nodes
+
+  defp lift(nodes, id) do
+    {top, rest} = Enum.split_with(nodes, &(&1.id == id))
+    rest ++ top
+  end
 
   # 夫婦の組（id → 相手の id の並び）。夫婦の線を持たない図では空
   defp couples(relation) do
@@ -1906,14 +1984,15 @@ defmodule ChidoriWeb.RelationsLive do
   # 札が占める場所。**下に出す様式と年代のぶんも含める** —— 札だけで見ると、
   # 下の札の名前と上の札の年代が重なる
   defp label_box(node) do
-    half_width = label_width_of(node) / 2 + @label_gap
-    half_height = label_height_of(node) / 2
+    scale = node[:scale] || 1.0
+    half_width = label_width_of(node) * scale / 2 + @label_gap * scale
+    half_height = label_height_of(node) * scale / 2
 
     %{
       left: node.x - half_width,
       right: node.x + half_width,
-      top: node.y - half_height - @label_gap,
-      bottom: node.y + half_height + sub_size_of(node) * 2.9 + @label_gap
+      top: node.y - half_height - @label_gap * scale,
+      bottom: node.y + half_height + (sub_size_of(node) * 2.9 + @label_gap) * scale
     }
   end
 
@@ -2186,8 +2265,10 @@ defmodule ChidoriWeb.RelationsLive do
   defp at_border(from, to) do
     dx = to.x - from.x
     dy = to.y - from.y
-    half_w = label_width_of(to) / 2
-    half_h = label_height_of(to) / 2
+
+    # 札は縮めて描くことがある（`node_scale/2`）。矢印の先も縮めた枠で止める
+    half_w = label_width_of(to) * (to[:scale] || 1.0) / 2
+    half_h = label_height_of(to) * (to[:scale] || 1.0) / 2
 
     case reaches(dx, dy, half_w, half_h) do
       # 同じところに重なっている（動かしようが無い）
@@ -2229,6 +2310,14 @@ defmodule ChidoriWeb.RelationsLive do
 
   @doc "丸の半径。知名度が引けていなければ既定の大きさ。"
   def radius_of(node), do: node[:radius] || if(node[:kind] == :group, do: 47, else: 42)
+
+  # 並べる順の決め手に使う閲覧数（相当）。無い札は 0
+  defp views_of(node) do
+    case node[:views] do
+      views when is_number(views) -> views
+      _ -> 0
+    end
+  end
 
   @doc """
   名前の字の大きさ。**知名度で 1 人ずつ違う**（`Graph.sized/2` が決める）。

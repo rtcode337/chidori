@@ -759,8 +759,12 @@ defmodule Chidori.Relations.GraphTest do
       assert years == Enum.sort(years)
       assert List.first(graph.ticks).y < List.last(graph.ticks).y
 
-      # 400 年を超える図は 100 年刻み（50 年だと目盛りが多すぎて図が読めない）
-      assert Enum.all?(years, &(rem(&1, 100) == 0))
+      # 400 年を超える図は 100 年刻み（50 年だと目盛りが多すぎて図が読めない）。
+      # 目盛りは 1 年ごとに持ち、全体表示で描く刻みの年に印を付ける（寄ったら細かい年も描く）
+      majors = for tick <- graph.ticks, tick.major, do: tick.year
+      assert [_ | _] = majors
+      assert Enum.all?(majors, &(rem(&1, 100) == 0))
+      assert length(graph.ticks) > length(majors)
     end
 
     test "人が多い年代ほど、目盛りの間隔は広がる" do
