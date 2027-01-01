@@ -53,7 +53,13 @@ defmodule ChidoriWeb.SeenFilmsTest do
   end
 
   test "見た映画を、見た日の新しい順に並べる（見た日の無いものは後ろ）", %{conn: conn} do
-    {:ok, _} = Marks.put(Films.mark_view(), "古い映画", %{"seen" => true, "seen_on" => "2026-01-01"})
+    {:ok, _} =
+      Marks.put(Films.mark_view(), "古い映画", %{
+        "seen" => true,
+        "seen_on" => "2026-01-01",
+        "note" => "長い感想"
+      })
+
     {:ok, _} = Marks.put(Films.mark_view(), "新しい映画", %{"seen" => true, "seen_on" => "2026-10-01"})
     {:ok, _} = Marks.put(Films.mark_view(), "日付なし", %{"seen" => true})
 
@@ -64,6 +70,8 @@ defmodule ChidoriWeb.SeenFilmsTest do
     {old, _} = :binary.match(html, "古い映画")
     {undated, _} = :binary.match(html, "日付なし")
     assert new < old and old < undated
+    # 感想は一覧に出さない（作品を押した先の詳細で読む）
+    refute html =~ "長い感想"
 
     # 絵は最新の映画の収集にある作品だけ（無い作品は枠だけ）
     html = render_async(live)

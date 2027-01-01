@@ -14,6 +14,9 @@ defmodule ChidoriWeb.SeenFilms do
   `thumb`。開いたあとに 1 本ずつ引く）。昔の作品は Wikipedia にポスターが無く、目録にも初めは
   絵が無いので、**「絵を探してもらう」で AI に探させる**（`Films.fill_images/2`。目録にある作品
   だけを名指しする）。絵が付くまでは枠だけを出す。
+
+  **メモ（感想）は一覧に出さない。** 一覧は何をいつ見たかを眺めるところで、長い感想が混ざると作品が
+  追いにくい。読む・直すのは作品を押した先の詳細。
   """
 
   use Phoenix.LiveComponent
@@ -318,7 +321,6 @@ defmodule ChidoriWeb.SeenFilms do
               {if mark.seen_on, do: "#{Date.to_iso8601(mark.seen_on)} に見た", else: "見た日は書いていません"}
             </span>
           </div>
-          <p :if={mark.note != ""} class="event-item-facts">{mark.note}</p>
         </li>
       </ul>
 
