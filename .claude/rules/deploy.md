@@ -9,6 +9,7 @@ paths:
   - ".env.example"
   - "lib/chidori/release.ex"
   - "lib/chidori_web/socket_origin.ex"
+  - "lib/chidori_web/allowed_hosts.ex"
   - "config/runtime.exs"
 ---
 
@@ -32,4 +33,5 @@ paths:
   雛形の実値入りのコピー `docker-compose.standalone.yml` は gitignore 済みで、コミットしない
 - DB の実体はホストの `data/`（名前付きボリュームにしない。丸ごとコピーでバックアップになる）。postgres:18 の匿名ボリュームは tmpfs で抑える
 - 設定は環境変数で与える（`SECRET_KEY_BASE` は 64 バイト以上でないと起動時に断る）。LiveView の接続元は開いた宛先と同じ名前だけ通す
-  （`ChidoriWeb.SocketOrigin`。固定するなら `PHX_CHECK_ORIGIN`）
+  （`ChidoriWeb.SocketOrigin`。固定するなら `PHX_CHECK_ORIGIN`）。要求を受ける宛先の名前は `PHX_ALLOWED_HOSTS` を並べたときだけ絞る
+  （`ChidoriWeb.AllowedHosts`。既定はどの名前でも受ける）

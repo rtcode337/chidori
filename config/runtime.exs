@@ -91,9 +91,18 @@ if config_env() == :prod do
       list -> {list |> String.split(",", trim: true) |> Enum.map(&String.trim/1), :off}
     end
 
+  # 要求を受ける宛先の名前（カンマ区切り。ポートは書かない）。空ならどの名前でも受ける
+  # （`ChidoriWeb.AllowedHosts`）
+  allowed_hosts =
+    System.get_env("PHX_ALLOWED_HOSTS", "")
+    |> String.split(",", trim: true)
+    |> Enum.map(&(&1 |> String.trim() |> String.downcase()))
+    |> Enum.reject(&(&1 == ""))
+
   config :chidori, ChidoriWeb.Endpoint,
     url: [host: host, port: url_port, scheme: scheme],
     check_origin: check_origin,
+    allowed_hosts: allowed_hosts,
     socket_origin: socket_origin,
     http: [
       # Enable IPv6 and bind on all interfaces.

@@ -23,6 +23,11 @@ docker compose up -d
 `X-Forwarded-Host` を付けるか `PHX_HOST` を公開名にする）。通す名前を固定したいときは
 `PHX_CHECK_ORIGIN` に `https://chidori.example.com` のようにカンマ区切りで並べる。
 
+**要求を受ける宛先の名前も絞れます。** `PHX_ALLOWED_HOSTS` に `chidori.example.com,192.0.2.10` のように
+名前だけ（ポートは書かない）をカンマ区切りで並べると、ほかの名前で届いた要求を 400 で断ります
+（`ChidoriWeb.AllowedHosts`）。空ならどの名前でも受けます —— 既定で絞ると、後から付けた名前で開いたときに
+締め出されるため。逆プロキシが `Host` を書き換えるなら、書き換えた先の名前も並べる。
+
 ## 環境変数
 
 主な環境変数（例は `.env.example`）。
@@ -36,6 +41,7 @@ docker compose up -d
 | `PHX_SCHEME` | `http` | 前段に TLS を置いたときだけ `https` にする（Web Push は https の URL が要る） |
 | `PHX_URL_PORT` | `https` なら 443、`http` なら `PORT` | リンクに書くポート。**https の逆プロキシが 443 以外で待つときだけ**書く（ntfy の通知を押したときの URL と、Web Push の送り手の名乗りがこのポートを指す） |
 | `PHX_CHECK_ORIGIN` | なし | 画面の接続を通す宛先をカンマ区切りで固定する（上の段落） |
+| `PHX_ALLOWED_HOSTS` | なし | 要求を受ける宛先の名前をカンマ区切りで並べる。空ならどの名前でも受ける（上の段落） |
 | `CHIEZO_BASE_URL` | なし | Chiezo のルートURL（Chidori から引く宛先）。未設定ならニュースも関連図もデータ収集も使えない |
 | `CHIEZO_PUBLIC_URL` | `CHIEZO_BASE_URL` | 画面に置く Chiezo へのリンクの宛先（見る人のブラウザから開けるもの）。Chiezo をコンテナの名前でつないでいるときに書く |
 | `NTFY_BASE_URL` | `https://ntfy.sh` | ntfy のルートURL の既定。**通知先（トピック）は設定の「通知」タブで決める**（空なら知らせない） |

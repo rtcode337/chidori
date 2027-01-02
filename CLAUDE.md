@@ -86,7 +86,7 @@ Chidori はそれを人に見せ、人の意図（何を集めてほしいか・
     最新情報・関連図・データ収集・設定は、同じ LiveView を収集の画面（`/collect/…`。`live_action` が `:collect`。他アプリ用は `:collect_apps`）としても開く
   - `components/` —— 収集の枠・レポート・トピックの網・区画の地図・県の地図・食事処の中のタブ・作品の詳細・主要メニューなど
   - `controllers/` —— travel-log 用 ZIP・顔写真・サムネイルの配り口
-  - `socket_origin.ex` —— LiveView の接続元の見比べ（`PHX_CHECK_ORIGIN`）
+  - `socket_origin.ex` —— LiveView の接続元の見比べ（`PHX_CHECK_ORIGIN`）。`allowed_hosts.ex` —— 要求を受ける宛先の名前（`PHX_ALLOWED_HOSTS`。並べたときだけ）
 - `assets/js/` — 図の操作（`pan_zoom.js` を関連図・トピック・区画の地図・県の地図で共有）、地理院タイル、スワイプ、Web Push、
   中身のスクロール位置（`page_scroll.js`）
 - `priv/geo/` — 白地図 `japan_coast.json` と県の境界 `japan_prefectures.json`（どちらも Natural Earth。県は `scripts/build_prefectures.py` で作る）。`priv/static/` — PWA の `manifest.webmanifest`（映画の図だけのアプリ `/films` は `films.webmanifest`）・`sw.js`・アイコン

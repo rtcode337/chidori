@@ -11,13 +11,14 @@ defmodule ChidoriWeb.Endpoint do
     same_site: "Lax"
   ]
 
-  # LiveView の口へ来た要求は、接続元（Origin）が届いた宛先と同じ名前かを先に見る
-  # （`ChidoriWeb.SocketOrigin`）。Phoenix は socket への振り分けを plug の並びの
-  # 先頭で済ませるので、`plug` で足しても間に合わない。ここで `call/2` を包む
+  # 宛先の名前（`ChidoriWeb.AllowedHosts`。並べたときだけ）と、LiveView の口へ来た要求の
+  # 接続元（Origin）が届いた宛先と同じ名前か（`ChidoriWeb.SocketOrigin`）を先に見る。
+  # Phoenix は socket への振り分けを plug の並びの先頭で済ませるので、`plug` で足しても
+  # 間に合わない。ここで `call/2` を包む
   def call(conn, opts) do
-    case ChidoriWeb.SocketOrigin.call(conn, []) do
-      %Plug.Conn{halted: true} = halted -> halted
-      conn -> super(conn, opts)
+    with %Plug.Conn{halted: false} = conn <- ChidoriWeb.AllowedHosts.call(conn, []),
+         %Plug.Conn{halted: false} = conn <- ChidoriWeb.SocketOrigin.call(conn, []) do
+      super(conn, opts)
     end
   end
 

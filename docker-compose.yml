@@ -16,6 +16,7 @@ services:
       PHX_SCHEME: ${PHX_SCHEME:-http}
       PHX_URL_PORT: ${PHX_URL_PORT:-}
       PHX_CHECK_ORIGIN: ${PHX_CHECK_ORIGIN:-}
+      PHX_ALLOWED_HOSTS: ${PHX_ALLOWED_HOSTS:-}
       PORT: ${PORT:-7000}
       # Chiezo（LAN内の知識サーバー）。入れるとニュースと関連図が使える
       CHIEZO_BASE_URL: ${CHIEZO_BASE_URL:-}
